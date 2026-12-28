@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad">Kamera Ölçü</string>
-  <color name="zemin">#ff10161f</color>
-  <color name="cubuk">#ff171f2b</color>
-  <style name="Tema" parent="@android:style/Theme.Material.NoActionBar">
+  <color name="ikon_zemin">#ff1f5fd6</color>
+  <color name="zemin">#fff3f5f8</color>
+  <color name="cubuk">#ffffffff</color>
+  <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
     <item name="android:windowBackground">@color/zemin</item>
     <item name="android:colorPrimary">@color/zemin</item>
-    <item name="android:colorAccent">#ffff7a1a</item>
+    <item name="android:colorAccent">#ff1f5fd6</item>
     <item name="android:statusBarColor">@color/cubuk</item>
+    <item name="android:windowLightStatusBar">true</item>
     <item name="android:navigationBarColor">@color/cubuk</item>
   </style>
 </resources>

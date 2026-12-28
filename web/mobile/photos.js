@@ -6,7 +6,7 @@ import { drawMarks, photoLines, tag } from '../js/photomarks.js';
 import { ico, btn, sheet, form, confirm, PhotoCanvas } from './kit.js';
 import { measureInput } from './device.js';
 
-const COLS = ['#ff2d78', '#facc15', '#22d3ee', '#ffffff'];
+const COLS = ['#ffffff', '#ffd24a', '#7fd1ff', '#ff8a80'];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Uygulama içi kamera; izin yoksa telefonun kendi kamerası ya da galeri. */
@@ -67,8 +67,8 @@ class Editor {
   _draw(g) {
     const at = (p) => this.pc.at(p), L = this.lines();
     if (this.quad) {
-      const q = this.quad.map(at); g.fillStyle = 'rgba(255,122,26,.16)'; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath(); g.fill(); g.strokeStyle = '#ff7a1a'; g.lineWidth = 3; g.stroke();
-      q.forEach((p, i) => { g.fillStyle = this.drag === i ? '#fff' : '#ff7a1a'; g.strokeStyle = '#fff'; g.beginPath(); g.arc(p[0], p[1], 13, 0, 7); g.fill(); g.stroke(); }); return;
+      const q = this.quad.map(at); g.fillStyle = 'rgba(31,95,214,.18)'; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath(); g.fill(); g.strokeStyle = '#1f5fd6'; g.lineWidth = 3; g.stroke();
+      q.forEach((p, i) => { g.fillStyle = this.drag === i ? '#fff' : '#1f5fd6'; g.strokeStyle = '#fff'; g.beginPath(); g.arc(p[0], p[1], 13, 0, 7); g.fill(); g.stroke(); }); return;
     }
     drawMarks(g, L.map((l) => (l.id === this.mv?.id ? { ...l, ...this.mv.set } : l)), at, { sel: this.sel }); if (this.now) drawMarks(g, [this.now], at);
   }
@@ -116,13 +116,13 @@ class Editor {
   _quadDock() {
     const A = this.app, r = docRoom(A.doc, this.p.room); if (!r) { this.quad = null; this.refresh(); return; } const has = (k) => A.doc.get(`x/${r.id}/${k}`), map = h('canvas', { class: 'minimap' });
     const chip = (k, n) => h('button', { class: this.part === k ? 'on' : '', onclick: () => { this.part = k; this.refresh(); } }, n, has(k) ? ' ✓' : '');
-    this.dock.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, this.part === 'floor' ? 'Zemini işaretle' : 'Duvarın dört köşesini işaretle'), h('small', {}, this.part === 'floor' ? 'Ölçüsünü bildiğiniz bir dikdörtgen seçin: bir ya da birkaç karo.' : `Turuncu noktaları duvarın köşelerine sürükleyin. ${r.name}`)), map),
+    this.dock.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, this.part === 'floor' ? 'Zemini işaretle' : 'Duvarın dört köşesini işaretle'), h('small', {}, this.part === 'floor' ? 'Ölçüsünü bildiğiniz bir dikdörtgen seçin: bir ya da birkaç karo.' : `Mavi noktaları duvarın köşelerine sürükleyin. ${r.name}`)), map),
       h('div', { class: 'chips scroll-x' }, ...r.edges.map((e, i) => chip(e.id, `Duvar ${i + 1} · ${fmt(r.sol.L[i], 2)} m`)), chip('floor', 'Zemin')),
       this.part === 'floor' ? h('button', { onclick: async () => { const v = await form('İşaretlenen alanın gerçek ölçüsü', [{ key: 'w', label: 'En (m)', value: fmt(this.fw, 2), num: true }, { key: 'd', label: 'Boy (m)', value: fmt(this.fd, 2), num: true }]); if (v) { this.fw = v.w; this.fd = v.d; this.refresh(); } } }, `Gerçek ölçüsü: ${fmt(this.fw, 2)} × ${fmt(this.fd, 2)} m`) : '',
       h('div', { class: 'row end' }, has(this.part) ? h('button', { onclick: () => { A.edit((D) => [D.set(`x/${r.id}/${this.part}`, null)]); this.quad = null; this.refresh(); } }, 'Kaldır') : null, h('button', { onclick: () => { this.quad = null; this.refresh(); } }, 'Vazgeç'), h('button', { class: 'pri', onclick: () => this._apply(r) }, '3B eve kapla')));
     requestAnimationFrame(() => { // hangi duvar olduğu küçük planda görünsün
       const d = devicePixelRatio || 1, g = map.getContext('2d'), W = 84, H = 60; map.width = W * d; map.height = H * d; g.scale(d, d); const X = r.verts.map((v) => v[0]), Y = r.verts.map((v) => v[1]), mx = Math.min(...X), my = Math.min(...Y), k = Math.min((W - 12) / (Math.max(...X) - mx), (H - 12) / (Math.max(...Y) - my)), P = ([x, y]) => [6 + (x - mx) * k, H - 6 - (y - my) * k];
-      g.beginPath(); r.verts.forEach((v, i) => (i ? g.lineTo(...P(v)) : g.moveTo(...P(v)))); g.closePath(); g.fillStyle = this.part === 'floor' ? '#ff7a1a' : 'rgba(148,163,184,.15)'; g.fill(); g.strokeStyle = '#94a3b8'; g.lineWidth = 2; g.stroke(); const i = r.edges.findIndex((e) => e.id === this.part); if (i >= 0) { g.strokeStyle = '#ff7a1a'; g.lineWidth = 5; g.beginPath(); g.moveTo(...P(r.verts[i])); g.lineTo(...P(r.verts[(i + 1) % r.verts.length])); g.stroke(); }
+      g.beginPath(); r.verts.forEach((v, i) => (i ? g.lineTo(...P(v)) : g.moveTo(...P(v)))); g.closePath(); g.fillStyle = this.part === 'floor' ? '#1f5fd6' : '#eef1f5'; g.fill(); g.strokeStyle = '#7c8896'; g.lineWidth = 2; g.stroke(); const i = r.edges.findIndex((e) => e.id === this.part); if (i >= 0) { g.strokeStyle = '#1f5fd6'; g.lineWidth = 5; g.beginPath(); g.moveTo(...P(r.verts[i])); g.lineTo(...P(r.verts[(i + 1) % r.verts.length])); g.stroke(); }
     });
   }
   async _apply(r) {
@@ -134,7 +134,7 @@ class Editor {
   _mark(r, i, canvas) {
     const A = this.app, L = r.sol.L[i], e = r.edges[i]; sheet((close) => {
       const boxes = [...r.open.filter((o) => o.side === i).map((o) => ({ id: o.id, type: o.type, x0: 1 - (o.pos + o.width) / L, x1: 1 - o.pos / L, y0: 1 - (o.type === 'window' ? o.top : 2.1) / r.h, y1: o.type === 'window' ? 1 - o.sill / r.h : 1, old: true }))]; let type = 'door', cur = null; const list = h('div', { class: 'chips' }), ty = h('div', { class: 'chips' });
-      const pc = new PhotoCanvas(canvas, { down: (p) => { cur = { type, x0: p[0], y0: p[1], x1: p[0], y1: p[1] }; pc.loupe = p; return true; }, move: (p) => { cur.x1 = p[0]; cur.y1 = p[1]; pc.loupe = p; }, up: (p) => { pc.loupe = null; const b = cur; cur = null; if (!p || !b) return; const n = { type: b.type, x0: Math.min(b.x0, b.x1), x1: Math.max(b.x0, b.x1), y0: Math.min(b.y0, b.y1), y1: Math.max(b.y0, b.y1) }; if ((n.x1 - n.x0) * L < 0.2 || (n.y1 - n.y0) * r.h < 0.2) return; if (n.type === 'door') n.y1 = 1; boxes.push(n); draw(); }, draw: (g) => { for (const b of [...boxes, cur].filter(Boolean)) { const a = pc.at([b.x0, b.y0]), c = pc.at([b.x1, b.type === 'door' ? 1 : b.y1]); g.strokeStyle = b.type === 'window' ? '#38bdf8' : '#4ade80'; g.lineWidth = 3; g.strokeRect(a[0], a[1], c[0] - a[0], c[1] - a[1]); tag(g, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, `≈ ${fmt(Math.abs(b.x1 - b.x0) * L, 2)} × ${fmt(Math.abs((b.type === 'door' ? 1 : b.y1) - b.y0) * r.h, 2)}`, '#0b1017', '#fff', 12); } } });
+      const pc = new PhotoCanvas(canvas, { down: (p) => { cur = { type, x0: p[0], y0: p[1], x1: p[0], y1: p[1] }; pc.loupe = p; return true; }, move: (p) => { cur.x1 = p[0]; cur.y1 = p[1]; pc.loupe = p; }, up: (p) => { pc.loupe = null; const b = cur; cur = null; if (!p || !b) return; const n = { type: b.type, x0: Math.min(b.x0, b.x1), x1: Math.max(b.x0, b.x1), y0: Math.min(b.y0, b.y1), y1: Math.max(b.y0, b.y1) }; if ((n.x1 - n.x0) * L < 0.2 || (n.y1 - n.y0) * r.h < 0.2) return; if (n.type === 'door') n.y1 = 1; boxes.push(n); draw(); }, draw: (g) => { for (const b of [...boxes, cur].filter(Boolean)) { const a = pc.at([b.x0, b.y0]), c = pc.at([b.x1, b.type === 'door' ? 1 : b.y1]); g.strokeStyle = b.type === 'window' ? '#2f86b5' : '#2b9a5b'; g.lineWidth = 3; g.strokeRect(a[0], a[1], c[0] - a[0], c[1] - a[1]); tag(g, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, `≈ ${fmt(Math.abs(b.x1 - b.x0) * L, 2)} × ${fmt(Math.abs((b.type === 'door' ? 1 : b.y1) - b.y0) * r.h, 2)}`, '#1a2533', '#fff', 12); } } });
       const draw = () => { ty.replaceChildren(...[['door', 'Kapı'], ['window', 'Pencere']].map(([k, n]) => h('button', { class: type === k ? 'on' : '', onclick: () => { type = k; draw(); } }, ico(k === 'door' ? 'door' : 'win'), n))); list.replaceChildren(...boxes.map((b, k) => h('button', { onclick: () => { boxes.splice(k, 1); draw(); } }, `${b.type === 'window' ? 'Pencere' : 'Kapı'} ${k + 1} ✕`))); pc.draw(); }; setTimeout(draw, 0);
       const save = () => { A.edit((D) => { const ops = []; for (const o of r.open.filter((q) => q.side === i)) if (!boxes.some((b) => b.id === o.id)) ops.push(D.set(`r/${r.id}/o/${o.id}`, null)); for (const b of boxes) if (!b.old) ops.push(D.set(`r/${r.id}/o/${rid('k')}`, { type: b.type, e: e.id, pos: +((1 - b.x1) * L).toFixed(3), width: +((b.x1 - b.x0) * L).toFixed(3), est: true, ...(b.type === 'window' ? { sill: +((1 - b.y1) * r.h).toFixed(3), top: +((1 - b.y0) * r.h).toFixed(3) } : {}) })); return ops; }); close(); toast('Duvar 3B eve kaplandı', 'ok'); };
       return h('div', { class: 'stack mark' }, h('h2', {}, 'Kapı ve pencereleri işaretle'), h('p', {}, 'Üstlerine kutu çizin; yeri ve boyu fotoğraftan hesaplanır. Bunlar tahminidir, metreyle ölçünce kesinleşir.'), ty, h('div', { class: 'mark-cv' }, pc.cv), list, h('div', { class: 'row end' }, h('button', { onclick: close }, 'Geç'), h('button', { class: 'pri', onclick: save }, 'Kaydet')));

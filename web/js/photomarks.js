@@ -7,11 +7,11 @@ export function tag(g, x, y, text, bg, fg = '#fff', px = 13) { g.font = `600 ${p
 export function drawMarks(g, lines, at, { sel = null, s = 1 } = {}) {
   for (const l of lines) {
     const a = at(l.a), on = l.id === sel;
-    if (l.k === 'text') { tag(g, a[0], a[1], l.txt, l.c, '#0b1017', 14 * s); continue; }
+    if (l.k === 'text') { tag(g, a[0], a[1], l.txt, '#fff', '#1a2533', 14 * s); continue; }
     const b = at(l.b), an = Math.atan2(b[1] - a[1], b[0] - a[0]), T = 9 * s;
-    for (const [c, w] of [['rgba(0,0,0,.45)', 6 * s], [l.c, (on ? 4 : 3) * s]]) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); for (const p of [a, b]) { g.moveTo(p[0] - Math.sin(an) * T, p[1] + Math.cos(an) * T); g.lineTo(p[0] + Math.sin(an) * T, p[1] - Math.cos(an) * T); } g.stroke(); }
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; if (on) { g.strokeStyle = '#ff7a1a'; g.lineWidth = 3 * s; const w = 78 * s; g.beginPath(); g.roundRect(mx - w / 2, my - 17 * s, w, 34 * s, 10 * s); g.stroke(); }
-    tag(g, mx, my, l.v ? `${fmt(l.v, 2)} m` : on ? 'ölçün' : '– –', l.v ? (l.s === 'deneme' ? '#8b5cf6' : '#2563eb') : '#fff', l.v ? '#fff' : '#0b1017', 14 * s);
+    for (const [c, w] of [['rgba(16,24,34,.55)', 6 * s], [l.c, (on ? 4 : 3) * s]]) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); for (const p of [a, b]) { g.moveTo(p[0] - Math.sin(an) * T, p[1] + Math.cos(an) * T); g.lineTo(p[0] + Math.sin(an) * T, p[1] - Math.cos(an) * T); } g.stroke(); }
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; if (on) { g.strokeStyle = '#1f5fd6'; g.lineWidth = 3 * s; const w = 78 * s; g.beginPath(); g.roundRect(mx - w / 2, my - 17 * s, w, 34 * s, 10 * s); g.stroke(); }
+    tag(g, mx, my, l.v ? `${fmt(l.v, 2)} m` : on ? 'ölçün' : '– –', l.v ? (l.s === 'deneme' ? '#7450b8' : '#1a2533') : '#fff', l.v ? '#fff' : '#1a2533', 14 * s);
   }
 }
 export const photoLines = (doc, id) => doc.list(`p/${id}/l/`).map(([k, v]) => ({ id: k, ...v }));

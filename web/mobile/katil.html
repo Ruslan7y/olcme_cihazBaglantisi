@@ -4,7 +4,7 @@
 <p id="n">Bilgisayardaki projeye bu telefondan bağlanacaksınız.</p>
 <a id="ac" class="big-btn pri" style="display:none">Uygulamada aç</a><a id="apk" class="big-btn" style="display:none" href="/mobile/KameraOlcu.apk">Uygulamayı indir (Android)</a><a id="web" class="big-btn">Tarayıcıda devam et</a>
 <p id="s"></p></div></div>
-<style>a.big-btn{display:flex;align-items:center;justify-content:center;color:inherit;background:var(--bg3);text-decoration:none;font-weight:650;max-width:360px;box-sizing:border-box}a.pri{background:var(--or);color:#1b0d02}</style>
+<style>a.big-btn{display:flex;align-items:center;justify-content:center;color:inherit;background:var(--bg3);text-decoration:none;font-weight:650;max-width:360px;box-sizing:border-box}a.pri{background:var(--or);color:#fff}a.big-btn:not(.pri){background:#fff}</style>
 <script>
 const d = location.hash.slice(1), $ = (i) => document.getElementById(i);
 $('web').href = '/mobile/index.html' + (d ? '#' + d : '');

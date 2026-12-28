@@ -6,11 +6,13 @@ import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), PKG = 'com.vss.kameraolcu';
-const until = async (f, what, ms = 40000) => { const t = Date.now(); while (!(await f())) { if (Date.now() - t > ms) throw new Error(`olmadı: ${what}`); await sleep(200); } };
+const until = async (f, what, ms = 40000) => { const t = Date.now(); while (!(await Promise.race([f(), sleep(ms).then(() => { throw new Error(`cevap yok: ${what}`); })]))) { if (Date.now() - t > ms) throw new Error(`olmadı: ${what}`); await sleep(200); } };
 globalThis.window = globalThis.self = globalThis; globalThis.document = { addEventListener() {}, removeEventListener() {} }; globalThis.addEventListener = globalThis.removeEventListener = () => {};
 vm.runInThisContext(readFileSync('web/lib/nacl.min.js', 'utf8').replace('"undefined"!=typeof module&&module.exports?module.exports:', '')); nacl.setPRNG((x, n) => crypto.getRandomValues(x.subarray(0, n)));
 const { Doc } = await import('../../web/js/sync/doc.js'), { Link, token, inviteLink } = await import('../../web/js/sync/client.js'), P = await import('../../web/js/sync/plan.js');
 mkdirSync('goruntu', { recursive: true }); const srv = spawn('python3', ['core/relay.py', '--port', '8765', '--data', mkdtempSync(`${tmpdir()}/r-`)], { stdio: 'inherit' }); await sleep(2000);
+const dump = () => { try { execFileSync('sh', ['-c', 'timeout 20 adb exec-out screencap -p > goruntu/hata.png; timeout 30 adb logcat -d > goruntu/log.txt']); console.log(execFileSync('sh', ['-c', 'grep -E "FATAL|KameraOlcu|chromium|Camera.*[Ee]rror| E cr_|DEBUG  |Killing" goruntu/log.txt | tail -60'], { encoding: 'utf8' })); } catch { /* yok */ } };
+setTimeout(() => { console.error('süre doldu'); dump(); process.exit(1); }, 330000);
 let device;
 try {
   const key = nacl.randomBytes(32), room = token(), invite = token(), member = token(9), blobs = new Map();
@@ -38,4 +40,4 @@ try {
   // uygulama kapanıp açılınca proje durmalı, geri tuşu ana ekrana dönmeli
   adb('shell', 'am', 'force-stop', PKG); await sleep(1500); adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`); await sleep(4000); const w2 = await device.webView({ pkg: PKG }), q = await w2.page(); await q.locator('.proj').first().waitFor(); await shot('8-ana'); await q.locator('.proj').first().click(); await until(() => q.evaluate(() => window.__proje?.link?.state === 'on' && __proje.plan.list.length === 1), 'yeniden açılış'); adb('shell', 'input', 'keyevent', '4'); await until(() => q.locator('.home').count(), 'geri tuşu');
   await q.evaluate(() => { window.Yerel.bleScan(); }); await sleep(2500); const log = adb('logcat', '-d', '-s', 'AndroidRuntime:E'); assert.ok(!log.includes(PKG), log); assert.deepEqual(errs, []); void dpr; void off; console.log('Android denemesi geçti');
-} catch (e) { console.error(e); try { execFileSync('sh', ['-c', 'adb exec-out screencap -p > goruntu/hata.png; adb logcat -d > goruntu/log.txt']); } catch { /* yok */ } process.exitCode = 1; } finally { await device?.close().catch(() => {}); srv.kill(); setTimeout(() => process.exit(), 500); }
+} catch (e) { console.error(e); dump(); process.exitCode = 1; } finally { await Promise.race([device?.close().catch(() => {}), sleep(5000)]); srv.kill(); setTimeout(() => process.exit(), 500); }

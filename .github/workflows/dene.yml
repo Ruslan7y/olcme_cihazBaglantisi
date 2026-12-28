@@ -2,6 +2,7 @@ name: Dene ve paketle
 on:
   push: { branches: [main] }
   workflow_dispatch:
+concurrency: { group: dene, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   hesaplar:
@@ -14,7 +15,7 @@ jobs:
       - run: for t in tests/*_test.mjs; do echo "== $t"; node "$t"; done
   telefon:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,7 +34,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
-          script: node tests/android/emulator.mjs
+          script: timeout -s KILL 420 node tests/android/emulator.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: telefon-goruntuleri, path: goruntu/ }

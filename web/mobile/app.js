@@ -10,7 +10,7 @@ import { sim, native, openDevices } from './device.js';
 import { PlanView } from './planview.js';
 import { PhotosView } from './photos.js';
 
-const PAL = ['#f472b6', '#4ade80', '#facc15', '#38bdf8', '#c084fc', '#fb923c', '#2dd4bf', '#f87171'];
+const PAL = ['#a8436a', '#2f7d4f', '#8f6200', '#2a6f97', '#6b4fa0', '#a8521f', '#14746f', '#9c3a3a'];
 const root = document.getElementById('app');
 let me = null, P = null; // P: açık proje
 
@@ -24,7 +24,7 @@ class Project {
   canEdit() { return this.link?.role !== 'viewer'; }
   device() { return hub.status.state === 'connected' && !hub.status.sim; }
   get name() { return this.doc.get('meta/name') || this.rec.name; }
-  who(id) { const u = this.doc.get(`u/${id}`) || this.link?.members.find((m) => m.id === id); return u ? { name: u.name, color: u.color } : { name: 'Biri', color: '#94a3b8' }; }
+  who(id) { const u = this.doc.get(`u/${id}`) || this.link?.members.find((m) => m.id === id); return u ? { name: u.name, color: u.color } : { name: 'Biri', color: '#6b7888' }; }
   peers() { return this.link ? [...this.link.here].map(([id, d]) => ({ ...this.who(id), ...d, id })) : []; }
 
   /** Değişiklik: fn(doc) işlemleri döndürür; geri alınabilir, kaydedilir, gönderilir. */
@@ -64,14 +64,14 @@ class Project {
   _name() { this.title.textContent = this.name; }
   _bar() {
     const L = this.link, s = L?.state, n = L?.pending || 0; const [cls, tx] = !L ? ['', 'Yalnız bu telefonda'] : s === 'on' ? (L.role === 'viewer' ? ['on', 'Canlı · yalnız izleme'] : n ? ['send', `Gönderiliyor (${n})`] : ['on', 'Canlı']) : s === 'pending' ? ['send', 'Bilgisayardan onay bekleniyor'] : s === 'refused' ? ['bad', 'Bağlantı kapatıldı'] : ['off', n ? `Bağlantı yok · ${n} değişiklik bekliyor` : 'Bağlanıyor…'];
-    this.stat.className = `stat ${cls}`; this.stat.textContent = tx; this.av.replaceChildren(...(L?.members || []).filter((m) => m.on && m.id !== this.rec.member && m.role !== 'pending').slice(0, 4).map((m) => h('i', { style: { background: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#94a3b8' }, title: m.name }, (m.name || '?')[0].toLocaleUpperCase('tr')))); const D = hub.status; this.devB.className = `ic ${D.sim ? 'sim' : D.state === 'connected' ? 'on' : ''}`;
+    this.stat.className = `stat ${cls}`; this.stat.textContent = tx; this.av.replaceChildren(...(L?.members || []).filter((m) => m.on && m.id !== this.rec.member && m.role !== 'pending').slice(0, 4).map((m) => h('i', { style: { background: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#6b7888' }, title: m.name }, (m.name || '?')[0].toLocaleUpperCase('tr')))); const D = hub.status; this.devB.className = `ic ${D.sim ? 'sim' : D.state === 'connected' ? 'on' : ''}`;
   }
   async _rename() { if (!this.canEdit()) return; const v = await form('Proje adı', [{ key: 'name', label: 'Ad', value: this.name }]); if (v?.name) this.edit((D) => [D.set('meta/name', v.name)]); }
   _team() {
     const L = this.link, R = { owner: 'Proje sahibi', editor: 'Ölçebilir', viewer: 'Yalnız izler', pending: 'Onay bekliyor' };
     const txt = !L ? 'Bu proje yalnız bu telefonda. Bilgisayardaki programda "Telefon bağla" düğmesine basıp çıkan QR kodu okutun.' : L.state === 'on' ? 'Canlı bağlantı açık. Yaptığınız her ölçü herkesin ekranında hemen görünür.' : L.state === 'pending' ? 'Bilgisayardaki kişi sizi onaylayınca proje açılacak.' : L.state === 'refused' ? 'Bilgisayardan yeni QR kodu okutun.' : 'Şu an bağlantı yok. Çalışmaya devam edin; ölçüler telefonda saklanıyor, bağlantı gelince kendiliğinden gönderilir.';
     this.team.replaceChildren(h('div', { class: 'scroll' }, h('div', { class: `card big ${L?.state === 'on' ? 'ok' : ''}` }, h('b', {}, this.stat.textContent), h('span', {}, txt), h('button', { class: L?.state === 'on' ? '' : 'pri', onclick: scan }, ico('qr'), 'QR kod okut')),
-      L?.members.length ? h('h3', {}, 'Bu projedekiler') : null, ...(L?.members || []).map((m) => h('div', { class: 'item' }, h('i', { class: 'dot', style: { background: m.on ? '#22c55e' : '#475569' } }), h('span', {}, m.name, m.id === this.rec.member ? ' (siz)' : ''), h('small', {}, `${m.dev === 'bilgisayar' ? 'bilgisayar · ' : ''}${R[m.role] || ''}`))),
+      L?.members.length ? h('h3', {}, 'Bu projedekiler') : null, ...(L?.members || []).map((m) => h('div', { class: 'item' }, h('i', { class: 'dot', style: { background: m.on ? '#2b9a5b' : '#b6c0cc' } }), h('span', {}, m.name, m.id === this.rec.member ? ' (siz)' : ''), h('small', {}, `${m.dev === 'bilgisayar' ? 'bilgisayar · ' : ''}${R[m.role] || ''}`))),
       h('h3', {}, 'Bu telefon'), h('button', { class: 'item', onclick: profile }, h('i', { class: 'dot', style: { background: me.color } }), h('span', {}, me.name), h('small', {}, 'adı değiştir')), h('button', { class: 'item danger', onclick: async () => { if (await confirm('Proje bu telefondan kaldırılsın mı?', L ? 'Bilgisayardaki proje ve diğer kişiler etkilenmez.' : 'Bu proje yalnız bu telefonda. Kaldırınca geri getirilemez.', 'Kaldır')) { const id = this.rec.id, ph = this.photos.list().map((p) => p.id); this.close(false); await db.del('proje', id); for (const p of ph) await db.del('foto', p); home(); } } }, ico('del'), h('span', {}, 'Projeyi bu telefondan kaldır'))));
   }
   async close(save = true) { this.off.forEach((f) => f()); this.link?.stop(); this.v3?.r?.dispose(); this.v3?.r?.forceContextLoss?.(); clearTimeout(this.t3); if (save) await this.saveNow(); else clearTimeout(this.ts); if (P === this) P = null; }

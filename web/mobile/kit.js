@@ -60,7 +60,7 @@ export class PhotoCanvas {
     if (!this.w) return; const g = this.g; g.clearRect(0, 0, this.w, this.h); const [x, y] = this.at([0, 0]), k = this.k; g.imageSmoothingQuality = 'high'; g.drawImage(this.img, x, y, this.img.width * k, this.img.height * k); this.fn.draw?.(g, this);
     if (this.loupe) { // parmağın altını gösteren büyüteç
       const R = 58, f = this.finger, cx = f && f[0] < 150 && f[1] < 150 ? this.w - R - 12 : R + 12, cy = R + 12, p = this.at(this.loupe), Z = 2.6; g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip(); g.fillStyle = '#000'; g.fillRect(cx - R, cy - R, 2 * R, 2 * R); g.drawImage(this.img, cx + (x - p[0]) * Z, cy + (y - p[1]) * Z, this.img.width * k * Z, this.img.height * k * Z);
-      g.strokeStyle = '#ff7a1a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx - 5, cy); g.moveTo(cx + 5, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy - 5); g.moveTo(cx, cy + 5); g.lineTo(cx, cy + R); g.stroke(); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+      g.strokeStyle = '#1f5fd6'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx - 5, cy); g.moveTo(cx + 5, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy - 5); g.moveTo(cx, cy + 5); g.lineTo(cx, cy + R); g.stroke(); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
     }
   }
 }

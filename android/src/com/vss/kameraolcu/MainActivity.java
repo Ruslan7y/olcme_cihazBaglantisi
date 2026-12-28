@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -44,7 +45,7 @@ public class MainActivity extends Activity {
         invite = inviteOf(getIntent());
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true); // yalnız deneme derlemesi
         web = new WebView(this);
-        web.setBackgroundColor(0xff10161f);
+        web.setBackgroundColor(0xfff3f5f8);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -61,6 +62,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Yerel");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
+        web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10); // koyu simgeler; 0x10: gezinme çubuğu (Android 8+)
         setContentView(web);
         web.loadUrl(START);
     }
