@@ -42,8 +42,7 @@ export class PlanView {
     cv.addEventListener('pointerdown', (e) => {
       if (C.touches > 1) { this.stroke = null; this.g0 = null; C.redraw(); return; }
       const w = C.toWorld(e.offsetX, e.offsetY); cv.setPointerCapture(e.pointerId);
-      if (A.link?.state === 'pending') { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Onay bekleniyor'), h('span', {}, 'Bilgisayardaki kişi "Telefon bağla" ekranından sizi onaylayınca plan burada açılacak.'))); return; }
-    if (this.mode === 'ciz') { this.stroke = [w]; return; }
+      if (this.mode === 'ciz') { this.stroke = [w]; return; }
       const r = this.room, inside = r && !this.sel.edge && this.app.canEdit() && pointInPolygon(w[0], w[1], r.verts);
       this.g0 = { x: e.offsetX, y: e.offsetY, ox: C.ox, oy: C.oy, w, drag: inside ? r : null, moved: false };
     });
@@ -99,6 +98,7 @@ export class PlanView {
     const D = this.dock, A = this.app, r = this.room, can = A.canEdit(), fl = docFloors(A.doc); D.className = 'dock'; this.info.replaceChildren();
     const area = this.list.reduce((s, q) => s + q.area, 0), simN = this.list.flatMap((q) => q.meas).filter((m) => m?.s === 'deneme').length;
     this.info.append(h('button', { class: 'pill', onclick: () => this._floors() }, ico('layers'), fl.find((f) => f.id === A.floor)?.name || 'Kat'), ...(this.list.length ? [h('span', { class: 'pill' }, `${this.list.length} oda · ${fmt(area, 1)} m²`)] : []), ...(simN ? [h('span', { class: 'pill sim' }, `${simN} deneme ölçüsü`)] : []));
+    if (A.link?.state === 'pending') { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Onay bekleniyor'), h('span', {}, 'Bilgisayardaki kişi "Telefon bağla" ekranından sizi onaylayınca plan burada açılacak.'))); return; }
     if (this.mode === 'ciz') { const c = h('input', { type: 'checkbox', checked: !!this.diag }); c.onchange = () => { this.diag = c.checked; }; D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Odanın çevresini parmağınızla çizin'), h('span', {}, 'Tek çizgide, başladığınız noktaya dönün. Eğri olması önemli değil.')), h('div', { class: 'row' }, h('label', { class: 'chk' }, c, ' Eğik duvar var'), h('button', { onclick: () => { this.mode = 'sec'; this.stroke = null; this.update(); } }, 'Vazgeç'))); return; }
     if (!r) {
       if (this.bg()) { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Bilgisayardaki plan'), h('span', {}, 'Bu katın planı bilgisayarda hazırlanmış, buradan yalnız görülür. Telefondan ölçü almak için yeni kat açın.'))); return; }
