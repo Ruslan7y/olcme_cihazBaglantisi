@@ -3,18 +3,19 @@ import { call } from './bridge.js';
 import { h, fmt, toast, loadImage, debounce, confirmBox } from './ui.js';
 import { Doc } from './sync/doc.js';
 import { Link, token, b64u, unb64u, inviteLink } from './sync/client.js';
-import { docRoom, docRooms, docFloors, toProgramRoom, fromProgramRoom, roomChanges } from './sync/plan.js';
+import { rid, docRoom, docRooms, docFloors, toProgramRoom, fromProgramRoom, roomChanges } from './sync/plan.js';
 import { roomEdges, doorSegments, edgeOpenings } from './roomsSource.js';
 import { loadLooks, roomLayer, freeLayer } from './phototex.js';
 import { drawMarks, photoLines } from './photomarks.js';
 
 const ROLE = { owner: 'Proje sahibi', editor: 'Ölçebilir', viewer: 'Yalnız izler', pending: 'Onay bekliyor' };
+const stairKey = (floor, s) => JSON.stringify({ floor, x: +(+s.x).toFixed(3), y: +(+s.y).toFixed(3), rot: +s.rot || 0, shape: s.shape, width: +s.width || 0.95 });
 const mark = (s) => `${s.length}:${s.slice(-32)}`;
 
 export class Team {
   /** a: {S(), roomsEd, viewer, floorRooms(id), putFloorRooms(id, rooms), addFloor(f), model(), cams(id), rebuild(), history} */
   constructor(a) {
-    this.a = a; this.rec = null; this.link = null; this.blobs = new Map(); this.base = new Map(); this.lock = 0; this.feed = [];
+    this.a = a; this.rec = null; this.link = null; this.blobs = new Map(); this.base = new Map(); this.sbase = new Map(); this.lock = 0; this.feed = [];
     this.btn = h('button', { id: 'btnTeam', class: 'ghost', title: 'Telefonla ölçü almak için bağla', onclick: () => this.dialog() }, '📱 ', this.lbl = h('span', {}, 'Telefon bağla')); document.querySelector('#btnDevice').before(this.btn);
     this.live = h('div', { id: 'teamLive', hidden: true }); document.querySelector('#view3d').parentNode.append(this.live);
     this.lookSoon = debounce(() => this.looks(), 300); setInterval(() => this.scan(), 500);
@@ -29,11 +30,11 @@ export class Team {
   }
   /** Başka proje açılınca ya da yeni projede çağrılır: eski bağlantı kapanır, odalar kimsede silinmez. */
   async load(t) {
-    this.stop(); this.rec = null; this.doc = null; this.base.clear(); this.blobs.clear(); this.clearLooks(); if (!t?.room || !Array.isArray(t.dump)) { this.draw(); return; }
+    this.stop(); this.rec = null; this.doc = null; this.base.clear(); this.sbase.clear(); this.blobs.clear(); this.clearLooks(); if (!t?.room || !Array.isArray(t.dump)) { this.draw(); return; }
     const sec = await call('get_pref', `ekip_${t.room}`).catch(() => null); this.rec = { ...t, ...sec, ph: t.ph || {} }; this.doc = new Doc(t.member, t.dump); for (const [k, v] of Object.entries(t.blobs || {})) this.blobs.set(k, v);
     this._rebase(); this.lookSoon(); this.draw(); if (sec?.auto) this.start(sec.mode, sec.url, sec.access, true);
   }
-  _rebase() { this.base.clear(); for (const f of this.a.S().floors) for (const r of this.a.floorRooms(f.id) || []) if (this.doc.get(`r/${r.id}/info`)) this.base.set(r.id, { floor: f.id, ...fromProgramRoom(r, null) }); this.floors = new Map(this.a.S().floors.map((f) => [f.id, `${f.name}|${f.h}`])); }
+  _rebase() { this.base.clear(); this.sbase.clear(); for (const f of this.a.S().floors) for (const s of this.a.stairs(f.id)) if (this.doc.get(`s/${s.id}`)) this.sbase.set(s.id, stairKey(f.id, s)); for (const f of this.a.S().floors) for (const r of this.a.floorRooms(f.id) || []) if (this.doc.get(`r/${r.id}/info`)) this.base.set(r.id, { floor: f.id, ...fromProgramRoom(r, null) }); this.floors = new Map(this.a.S().floors.map((f) => [f.id, `${f.name}|${f.h}`])); }
 
   // ------------------------------------------------------------ bağlan
   async start(mode = 'lan', url = '', access = '', quiet = false) {
@@ -61,9 +62,10 @@ export class Team {
     for (const id of [...this.floors.keys()]) if (!S.floors.some((f) => f.id === id)) { this.floors.delete(id); if (D.get(`f/${id}`)) ops.push(D.set(`f/${id}`, null)); }
     const seen = new Set();
     for (const f of S.floors) {
-      for (const r of this.a.floorRooms(f.id) || []) { seen.add(r.id); const b = this.base.get(r.id) || null, now = { floor: f.id, ...fromProgramRoom(r, b) }; ops.push(...roomChanges(D, f.id, r.id, b, now)); this.base.set(r.id, now); }
+      for (const r of this.a.floorRooms(f.id) || []) { if (seen.has(r.id)) r.id = rid('o'); /* kat kopyalanınca aynı kimlik iki katta kalmasın */ seen.add(r.id); const b = this.base.get(r.id) || null, now = { floor: f.id, ...fromProgramRoom(r, b) }; ops.push(...roomChanges(D, f.id, r.id, b, now)); this.base.set(r.id, now); }
       const cams = this.a.cams(f.id).slice(0, 200), ck = `cams/${f.id}`; if (JSON.stringify(D.get(ck) || []) !== JSON.stringify(cams)) ops.push(D.set(ck, cams));
     }
+    const ss = new Set(); for (const f of S.floors) for (const s of this.a.stairs(f.id)) { if (ss.has(s.id)) s.id = rid('m'); ss.add(s.id); const k = stairKey(f.id, s); if (this.sbase.get(s.id) !== k) { ops.push(D.set(`s/${s.id}`, JSON.parse(k))); this.sbase.set(s.id, k); } } for (const id of [...this.sbase.keys()]) if (!ss.has(id)) { ops.push(D.set(`s/${id}`, null)); this.sbase.delete(id); }
     const bg = this.a.plan(); if (bg) { const k = `bg/${S.floorId}`, had = D.get(k); if (bg.w ? had?.n !== bg.n : had) ops.push(D.set(k, bg.w ? bg : null)); }
     for (const [id, b] of [...this.base]) if (!seen.has(id)) { ops.push(...roomChanges(D, b.floor, id, b, null)); this.base.delete(id); }
     if (ops.length) { this.link.push(ops); this.lookSoon(); }
@@ -88,12 +90,13 @@ export class Team {
         this.base.set(id, { floor: fid, ...fromProgramRoom(i >= 0 ? list[i] : n, null) });
       }
       for (const f of touched) this.a.putFloorRooms(f);
+      if (keys.some((k) => k.startsWith('s/'))) { const all = D.list('s/'); this.sbase.clear(); for (const f of S.floors) { const l = all.filter(([, s]) => s.floor === f.id).map(([id, s]) => ({ id, x: s.x, y: s.y, rot: s.rot || 0, shape: s.shape === 'duz' ? 'duz' : 'U', width: s.width || 0.95 })); l.forEach((s) => this.sbase.set(s.id, stairKey(f.id, s))); if (JSON.stringify(l.map((s) => stairKey(f.id, s))) !== JSON.stringify(this.a.stairs(f.id).map((s) => stairKey(f.id, s)))) this.a.putStairs(f.id, l); } }
       if (keys.some((k) => k.startsWith('p/')) || ids.size) this._photos(); if (keys.some((k) => /^(x|r|p)\//.test(k))) this.lookSoon(); this.a.history(); this.redraw?.();
     } finally { this.lock--; }
   }
   _feed(keys, from) {
     const who = this.link.members.find((m) => m.id === from)?.name || 'Telefon'; let t = null; const m = keys.map((k) => k.match(/^r\/([^/]+)\/m\/([^/]+)\//)).find(Boolean);
-    if (m) { const r = docRoom(this.doc, m[1]), i = r?.edges.findIndex((e) => e.id === m[2]); if (r && i >= 0 && r.meas[i]) t = `${r.name}, duvar ${i + 1}: ${fmt(r.meas[i].v, 3)} m${r.meas[i].s === 'deneme' ? ' (deneme)' : ''}`; } else if (keys.some((k) => /^x\//.test(k))) t = 'duvar fotoğrafı 3B eve kaplandı'; else if (keys.some((k) => /^p\/[^/]+$/.test(k))) t = 'fotoğraf ekledi'; else if (keys.some((k) => /\/shape$/.test(k))) t = 'yeni oda çizdi'; else if (keys.some((k) => /\/o\//.test(k))) t = 'kapı ya da pencere ekledi';
+    if (m) { const r = docRoom(this.doc, m[1]), i = r?.edges.findIndex((e) => e.id === m[2]); if (r && i >= 0 && r.meas[i]) t = `${r.name}, duvar ${i + 1}: ${fmt(r.meas[i].v, 3)} m${r.meas[i].s === 'deneme' ? ' (deneme)' : ''}`; } else if (keys.some((k) => /^x\//.test(k))) t = 'duvar fotoğrafı 3B eve kaplandı'; else if (keys.some((k) => /^p\/[^/]+$/.test(k))) t = 'fotoğraf ekledi'; else if (keys.some((k) => /\/shape$/.test(k))) t = 'yeni oda çizdi'; else if (keys.some((k) => /\/o\//.test(k))) t = 'kapı ya da pencere ekledi'; else if (keys.some((k) => k.startsWith('s/'))) t = 'merdiveni düzenledi';
     if (t) { this.feed.unshift({ who, t, at: Date.now() }); this.feed.length = Math.min(this.feed.length, 4); this.draw(); clearTimeout(this.ft); this.ft = setTimeout(() => { this.feed = []; this.draw(); }, 9000); }
   }
   /** Telefonda çekilen fotoğraflar, üzerindeki ölçülerle birlikte odanın fotoğraflarına (ve rapora) girer. */

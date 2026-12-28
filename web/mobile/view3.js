@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { h, toast } from '../js/ui.js';
-import { docRooms } from '../js/sync/plan.js';
+import { docRooms, docFloors, toProgramRoom } from '../js/sync/plan.js';
+import { roomEdges, doorSegments, edgeOpenings } from '../js/roomsSource.js';
+import { stairMesh } from '../js/house.js';
 import { loadLooks, roomLayer, freeLayer } from '../js/phototex.js';
 import { pointInPolygon } from '../js/geometry.js';
 import { ico, btn } from './kit.js';
@@ -23,7 +25,8 @@ export class View3 {
   async show() { if (!this.r) { try { this._init(); } catch { this.wrap.replaceChildren(h('div', { class: 'empty' }, h('b', {}, '3B bu telefonda açılamadı'))); return; } } this.size(); await this.update(); }
   async update() {
     if (!this.r) return; const run = (this.run = {}), rooms = docRooms(this.app.doc, this.app.floor).filter((r) => r.sol.L.every((l) => l > 0)); this.rooms = rooms; const looks = await loadLooks(this.app.doc, rooms, (id) => this.app.blob(id)); if (run !== this.run) return;
-    freeLayer(this.g); this.g = roomLayer(rooms, looks, { all: true }); this.s.add(this.g); this.n = [...looks.values()].reduce((s, l) => s + Object.keys(l.parts).length, 0);
+    freeLayer(this.g); const pr = rooms.map(toProgramRoom), seg = doorSegments(pr); this.g = roomLayer(rooms, looks, { all: true, holesOf: (r, i) => { const q = pr[rooms.indexOf(r)]; return edgeOpenings(q, roomEdges(q)[i], seg); } }); // komşu odadaki kapı bu odadan da görünür
+    const fh = docFloors(this.app.doc).find((f) => f.id === this.app.floor)?.h || 3; for (const [, s] of this.app.doc.list('s/')) if (s.floor === this.app.floor) this.g.add(stairMesh(s, fh)); this.s.add(this.g); this.n = [...looks.values()].reduce((s, l) => s + Object.keys(l.parts).length, 0);
     const key = rooms.map((r) => r.id).join(); if (key !== this.key) { this.key = key; if (this.inside && !rooms.some((r) => r.id === this.inside)) this.inside = null; this.wantFit = true; } if (this.n && !this.hadPhoto) { this.hadPhoto = true; this.wantFit = true; } if (this.wantFit && !this.inside) { this.wantFit = false; this.fit(); } const go = rooms.find((r) => r.id === this.app.enterNext); if (go) { this.app.enterNext = null; const e = go.edges[1]; this.yaw = Math.atan2(e.dir[1], e.dir[0]); this.enter(go); const p = go.verts[0], w = go.edges[0], L = go.sol.L; this.c.position.set(p[0] + w.dir[0] * L[0] / 2 + e.dir[0] * 0.05, Math.min(1.6, go.h * 0.55), -(p[1] + w.dir[1] * L[0] / 2 + e.dir[1] * 0.05)); this.c.fov = 74; this.c.updateProjectionMatrix(); this._aim(); }
     this._dock(); this.render();
   }

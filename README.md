@@ -134,7 +134,7 @@ Sahada telefonla ölçü alınır, plan aynı anda bilgisayarda oluşur. Aynı p
 
 | Ekran | Ne yapılır |
 |---|---|
-| Plan | Oda parmakla çizilir, duvara dokunulup ölçülür. Ölçü alınınca sıradaki duvara geçilir. Kapı, pencere, tavan yüksekliği ve yeni kat eklenir. |
+| Plan | Oda parmakla çizilir, duvara dokunulup ölçülür. Ölçü alınınca sıradaki duvara geçilir. **Kapı, Pencere, Merdiven** düğmesine basılıp plana dokunulur; eklenen parça parmakla sürüklenir. Tavan yüksekliği ve yeni kat da buradan girilir. |
 | Fotoğraf | Fotoğrafın üzerine ölçü çizgisi ve not konur. **Duvara kapla** ile duvarın dört köşesi işaretlenir; duvar 3B evde fotoğraftaki hâliyle görünür, kapı ve pencerelerin yeri fotoğraftan hesaplanır (tahmini, "≈" ile gösterilir). |
 | Fotoğraftan oda | Fotoğrafta en, boy ve yükseklik ölçülür, **Bu ölçülerden 3B oda yap** denir. Mavi çerçeve yakın açıklığa, turuncu çerçeve en uzak duvara oturtulur; oda ölçüleriyle oluşur, fotoğraf duvarlara, zemine ve tavana kaplanır. |
 | 3B | Ev dışarıdan gösterilir ya da içinde yürünür. |

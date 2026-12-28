@@ -2553,6 +2553,8 @@ const team = new Team({
     const first = !S.source && roomsEd.state.rooms.length; if (first) { S.source = 'rooms'; showSourcePanel('rooms', false); setMainView('3d'); } if (roomsEd.sel && !roomsEd.room(roomsEd.sel)) roomsEd.sel = null;
     roomsEd.renderPanel(); roomsEd.cv.redraw(); if (first) rebuildModel({ quiet: true, fit: true }); else rebuildSoon(); updateSteps();
   },
+  stairs: (id) => (id === S.floorId ? S.analysis.stairs : S.floorStore[id]?.stairs) || [],
+  putStairs: (id, list) => { if (id === S.floorId) { S.analysis.stairs = list; if (selObj?.kind === 'stair' && !list.some((q) => q.id === selObj.id)) selectObj(null); rebuildSoon(); renderItemsPanel(); } else { (S.floorStore[id] ||= emptyFloorData()).stairs = list; floorCache.clear(); rebuildSoon(); } },
   addFloor: (f) => { if (f) { S.floors.push({ id: f.id, name: f.name, h: f.h }); S.floorStore[f.id] = emptyFloorData(); } floorCache.clear(); renderFloorBar(); },
   plan: () => { if (!S.source || S.source === 'rooms') return { w: null }; if (!model) return null; const w = model.walls.filter((q) => !q.kind).slice(0, 3000).map((q) => [q.x1, q.y1, q.x2, q.y2].map((v) => +v.toFixed(2))); return { n: `${w.length}:${w[0]}:${w[w.length - 1]}`, w }; },
   cams: (id) => ((id === S.floorId ? S.cameras : S.floorStore[id]?.cameras) || []).map((c) => ({ name: c.name, x: +c.x.toFixed(2), y: +c.y.toFixed(2), yaw: Math.round(c.yaw), hfov: Math.round(getModel(c.modelId).hfov), h: c.height })),
