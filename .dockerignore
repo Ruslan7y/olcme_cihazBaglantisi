@@ -1,0 +1,7 @@
+.git
+.venv
+android
+samples
+tests
+dist
+build

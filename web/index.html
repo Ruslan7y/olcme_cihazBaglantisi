@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kamera Yerleşim ve Kör Nokta Tespit Sistemi</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }
+</script>
+<script src="lib/nacl.min.js"></script>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">◉</span> Kamera Yerleşim</div>
+  <input id="projName" value="Yeni proje" title="Proje adı">
+  <div class="floor-bar">
+    <select id="floorSel" title="Kat"></select>
+    <button id="floorAdd" title="Kat ekle">＋ Kat</button>
+    <button id="floorDel" title="Bu katı sil" hidden>－</button>
+    <button id="btnBuilding" title="Tüm bina (katlar üst üste)" hidden>🏢 Bina</button>
+  </div>
+  <div class="top-actions">
+    <select id="langSel" class="no-i18n lang-sel" title="Dil / Language / Язык / Dil"></select>
+    <button id="btnDevice" class="ghost dev-btn" title="Lazer metre bağla">📏 <span>Ölçüm cihazı</span></button>
+    <button id="btnHelp" class="ghost" title="Kısayollar ve yardım">?</button>
+    <button id="btnUndo" class="ghost" title="Geri al (Ctrl+Z)" disabled>↶</button>
+    <button id="btnRedo" class="ghost" title="Yinele (Ctrl+Y)" disabled>↷</button>
+    <button id="btnNew" class="ghost">Yeni</button>
+    <button id="btnOpenProj" class="ghost">Aç</button>
+    <button id="btnSaveAs" class="ghost" title="Farklı kaydet (Ctrl+Shift+S)">Farklı kaydet</button>
+    <button id="btnSaveProj" class="primary">Kaydet</button>
+    <span id="envChip" class="chip"></span>
+  </div>
+</header>
+
+<div id="app">
+  <aside id="side">
+    <nav id="steps">
+      <button data-tab="plan" class="active"><i>1</i><span>Plan</span></button>
+      <button data-tab="items"><i>2</i><span>Eşya</span></button>
+      <button data-tab="cams"><i>3</i><span>Kameralar</span></button>
+      <button data-tab="smart"><i>4</i><span>Akıllı ev</span></button>
+      <button data-tab="analysis"><i>5</i><span>Analiz</span></button>
+      <button data-tab="report"><i>6</i><span>Rapor</span></button>
+    </nav>
+
+    <!-- 1. PLAN -->
+    <div class="tab" id="tab-plan">
+      <div class="lead"><b>Binanın planını ekleyin.</b> AutoCAD dosyası açın, odaları çizip ölçün ya da plan fotoğrafı yükleyin; hepsi aynı 3B modele dönüşür.</div>
+      <div class="src-cards">
+        <button data-src="dxf"><span class="src-ico">📐</span><b>AutoCAD planı</b><small>DWG ya da DXF dosyası</small></button>
+        <button data-src="rooms"><span class="src-ico">✏️</span><b>Oda oda ölç</b><small>Çiz, lazer metreyle ölç</small></button>
+        <button data-src="photo"><span class="src-ico">📷</span><b>Fotoğraftan</b><small>Plan / kroki fotoğrafı + ölçü</small></button>
+      </div>
+
+      <button id="btnTemplate" class="block tpl">🏠 Planım yok: hazır ev planından başla</button>
+
+      <section id="src-dxf" class="src-panel" hidden>
+        <button id="btnOpenPlan" class="primary block big">Plan dosyası seç (DWG / DXF)</button>
+        <button id="btnDemoPlan" class="link">ya da örnek planı aç</button>
+        <div id="odaStatus" class="oda"></div>
+        <div id="dxfBody"></div>
+      </section>
+
+      <section id="src-rooms" class="src-panel" hidden>
+        <div id="roomsPanel"></div>
+        <details class="adv"><summary>Varsayılan tavan yüksekliği</summary>
+          <label>Yeni odalar için (m) <input id="roomsHeight" type="number" value="2.8" step="0.1" min="1"></label>
+        </details>
+      </section>
+
+      <section id="src-photo" class="src-panel" hidden>
+        <ol class="steps">
+          <li><b>Fotoğraf yükle</b> (plan, tahliye planı ya da ölçülü kroki)</li>
+          <li><b>4 köşeye tıkla</b>: eğiklik düzelir</li>
+          <li><b>Ölçek ver</b>: bilinen bir duvar + gerçek uzunluk</li>
+          <li><b>Duvarları bul</b>, yanlışları sil, eksikleri çiz</li>
+        </ol>
+        <button id="btnPhotoEditor" class="block">Fotoğraf editörünü aç</button>
+        <label>Tavan yüksekliği (m) <input id="photoHeight" type="number" value="2.8" step="0.1" min="1"></label>
+        <button id="btnPhoto3d" class="primary block">3B modele aktar</button>
+      </section>
+
+      <div class="box">
+        <h4>Katlar ve merdiven</h4>
+        <div class="row wrap"><button id="btnFloorUp">＋ Üst kat ekle</button><button id="btnStairU">Dönüşlü merdiven</button><button id="btnStairD">Düz merdiven</button></div>
+        <div id="stairList" class="muted small"></div>
+        <h4>Özel bölge</h4>
+        <div class="muted small">Kameraların izlememesi gereken yeri (yatak odası köşesi, komşu bahçesi, soyunma alanı) işaretleyin.</div>
+        <button id="btnZone" class="block">🔒 Özel bölge işaretle</button>
+        <div id="zoneList" class="muted small"></div>
+      </div>
+      <details class="adv box"><summary>Dış görünüm (cephe, çatı)</summary>
+        <div class="grid2">
+          <label class="inline">Cephe rengi<input id="lookWall" type="color" value="#e9e2d3"></label>
+          <label class="inline">Çatı rengi<input id="lookRoofC" type="color" value="#a4553a"></label>
+          <label class="inline">Çatı biçimi<select id="lookRoof"><option value="oto">Otomatik</option><option value="kirma">Kırma (4 yana)</option><option value="besik">Beşik (2 yana)</option><option value="duz">Düz teras</option></select></label>
+          <label class="inline">Yapı türü<select id="lookType"><option value="oto">Otomatik</option><option value="ev">Ev</option><option value="depo">Depo / sanayi</option></select></label>
+        </div>
+      </details>
+      <button class="next" data-next="items">Sonraki adım: Eşya →</button>
+    </div>
+
+    <!-- 2. EŞYA -->
+    <div class="tab" id="tab-items" hidden>
+      <div class="lead"><b>Odaları döşeyin.</b> Tek tuşla otomatik döşeyin ya da eşyayı seçip yerine tıklayın.</div>
+      <button id="btnFurnish" class="primary big block">✨ Odaları otomatik döşe</button>
+      <div class="muted small or">ya da kendiniz seçin:</div>
+      <div id="objForm"></div>
+      <div id="furnCats" class="chip-row"></div>
+      <div id="furnGrid" class="obj-grid"></div>
+      <div class="hint">Buzdolabı, gardırop ve kitaplık gibi yüksek eşyalar kameranın görüşünü keser; kapsama hesabına girer.</div>
+      <button id="btnFurnClear" class="link">Bu kattaki bütün eşyaları kaldır</button>
+      <button class="next" data-next="cams">Sonraki adım: Kameralar →</button>
+    </div>
+
+    <!-- 2. KAMERALAR -->
+    <div class="tab" id="tab-cams" hidden>
+      <div class="lead"><b>Kamera seçin ve yerleştirin.</b> Plana tıklayın ya da binanın içinde yürüyerek baktığınız yere koyun.</div>
+      <button id="btnEasy" class="primary big block easy">✨ Kameraları benim için yerleştir</button>
+      <div class="muted small or">ya da kendiniz seçip koyun:</div>
+      <div id="catTabs" class="cat-tabs"></div>
+      <div id="modelGrid" class="model-grid"></div>
+      <div class="action-row">
+        <button id="btnAddCam" class="primary big grow">＋ Plana kamera koy</button>
+        <button id="btnWalk" class="big grow">🚶 İçeri gir</button>
+      </div>
+      <div id="camList" class="list"></div>
+      <div id="camForm"></div>
+      <label class="check muted small"><input type="checkbox" id="chkPreview" checked> Seçili kameranın canlı görüntüsünü göster</label>
+      <details id="catalogBox" class="adv">
+        <summary>Kamera kataloğunu düzenle</summary>
+        <div id="catalogList"></div>
+        <div class="row"><button id="btnNewModel">＋ Yeni model</button><button id="btnResetCatalog" class="link">Varsayılana dön</button></div>
+      </details>
+      <button class="next" data-next="smart">Sonraki adım: Akıllı ev →</button>
+    </div>
+
+    <!-- 4. AKILLI EV -->
+    <div class="tab" id="tab-smart" hidden>
+      <div class="lead"><b>Akıllı ev ve dış güvenlik (Zigbee).</b> Tek tuşla tasarlayın; ışık, kilit, sensör ve kameraların birlikte çalışmasını canlı izletin.</div>
+      <button id="btnSmart" class="primary big block">✨ Akıllı evi benim için tasarla</button>
+      <button id="btnPhone" class="big block">📱 Telefonla dene</button>
+      <h4>Canlı senaryolar</h4>
+      <div id="scenGrid" class="scen-grid"></div>
+      <div id="scenHint" class="muted small"></div>
+      <h4>Cihaz ekle</h4>
+      <div id="devForm"></div>
+      <div id="devCats" class="chip-row"></div>
+      <div id="devGrid" class="obj-grid"></div>
+      <div id="smartBox"></div>
+      <button class="next" data-next="analysis">Sonraki adım: Analiz →</button>
+    </div>
+
+    <!-- 5. ANALİZ -->
+    <div class="tab" id="tab-analysis" hidden>
+      <div id="statsBox"></div>
+      <div class="box">
+        <h4>Otomatik yerleşim (optimizasyon)</h4>
+        <div class="muted small">Program, kör noktayı en aza indirirken toplam maliyeti en düşük tutan kamera sayısını, modelini, yerini ve yönünü kendisi seçer. Sonra kameraları sürükleyerek değiştirebilirsiniz.</div>
+        <label><span>Model</span><select id="autoModel"></select></label>
+        <div class="grid2">
+          <label class="inline">Hedef kapsama (%)<input id="autoTarget" type="number" value="95" step="1"></label>
+          <label class="inline">En fazla kamera<input id="autoMax" type="number" value="16" step="1"></label>
+          <label class="inline">Bütçe (₺, 0 = sınırsız)<input id="autoBudget" type="number" value="0" step="500" min="0"></label>
+          <label class="inline">Kamera başına kurulum (₺)<input id="autoInstall" type="number" value="1000" step="100" min="0"></label>
+        </div>
+        <details class="adv"><summary>Montaj ayarları</summary>
+          <div class="grid2">
+            <label class="inline">Montaj yüksekliği (m)<input id="autoHeight" type="number" value="2.8" step="0.1"></label>
+            <label class="inline">Eğim (°)<input id="autoTilt" type="number" placeholder="Otomatik" step="1"></label>
+          </div>
+          <label class="check"><input type="checkbox" id="autoKeep" checked> Mevcut kameraları koru, eksikleri tamamla</label>
+        </details>
+        <div class="row"><button id="btnAuto" class="primary grow">✨ Optimize et</button><button id="btnClearAuto">Önerileri kaldır</button></div>
+        <div id="autoResult"></div>
+        <button id="btnScen" class="block">📊 3 senaryoyu karşılaştır (ekonomik · dengeli · yüksek güvenlik)</button>
+        <div id="scenBox"></div>
+      </div>
+      <div class="box">
+        <h4>Güvenlik testleri</h4>
+        <div class="muted small">Yerleşimi zorlar: kameralara yakalanmadan içeri girilebiliyor mu, bir kamera bozulursa ya da kapılar açık kalırsa ne kaybolur?</div>
+        <button id="btnPath" class="block">🕵️ Gizli yol testi</button>
+        <div id="pathBox"></div>
+        <button id="btnFail" class="block">🔧 Kamera arızası testi</button>
+        <div id="failBox"></div>
+        <button id="btnDoor" class="block">🚪 Açık kapı testi</button>
+        <div id="doorBox"></div>
+      </div>
+      <div class="box">
+        <label class="check"><input type="checkbox" id="chkOutdoor"> Bina çevresini de izle (dış mekân)</label>
+        <label class="inline" id="outdoorRow">Çevre şeridi genişliği (m)<input id="outdoorM" type="number" value="6" step="1" min="1"></label>
+      </div>
+      <div class="box">
+        <h4>Saha kuralları</h4>
+        <label class="check"><input type="checkbox" id="chkPrivacy" checked> Mahremiyet alanlarını koru (WC, banyo, soyunma…)</label>
+        <div class="hint">Bu adları taşıyan alanlar izlenmez (mor gösterilir); onları gören kamera hata olarak işaretlenir ve optimizasyon o yönü seçmez.</div>
+        <label class="check"><input type="checkbox" id="chkBedrooms"> Yatak ve çocuk odalarını da izleme</label>
+        <label class="check"><input type="checkbox" id="chkNight"> Gece görüşüyle analiz et (IR / ışık menzili)</label>
+        <div class="row between"><b class="small">Girişler (yüz tanımlama ≥250 px/m)</b><button id="btnEntrance" class="small">＋ Giriş ekle</button></div>
+        <div id="entranceList" class="muted small"></div>
+        <div class="row between"><b class="small">Plaka okuma (≥130 px, açılar ≤30°)</b><button id="btnPlate" class="small">＋ Plaka noktası</button></div>
+        <div id="plateList" class="muted small"></div>
+        <div class="row between"><b class="small">Raflar / dolu engeller</b><button id="btnRack" class="small">＋ Raf çiz</button></div>
+        <div class="row gap"><label class="inline">Derinlik (m)<input id="rackW" type="number" value="1.1" step="0.1" min="0.3"></label><label class="inline">Yükseklik (m)<input id="rackH" type="number" value="6" step="0.5" min="0.5"></label></div>
+        <div id="rackList" class="muted small"></div>
+      </div>
+      <details class="adv box">
+        <summary>Gelişmiş analiz ayarları</summary>
+        <label><span>Gerekli seviye</span><select id="reqLevel"></select></label>
+        <div class="grid2">
+          <label class="inline">Hedef yüksekliği (m)<input id="targetH" type="number" step="0.1" min="0"></label>
+          <label class="inline">Kapı boşluğu kapatma (m)<input id="closeGap" type="number" step="0.5" min="0"></label>
+          <label class="inline">Hücre boyutu
+            <select id="cellSize"><option value="auto">Otomatik</option><option value="0.05">5 cm</option><option value="0.1">10 cm</option><option value="0.2">20 cm</option><option value="0.5">50 cm</option></select>
+          </label>
+        </div>
+        <div class="hint">Hedef yüksekliği: kör noktanın ölçüldüğü düzlem (zemin 0, insan gövdesi ~1, yüz ~1.6 m). Kapı boşluğu kapatma: iç alan bulunurken dış duvardaki bu genişliğe kadar boşluklar (kapı, yükleme kapısı) kapalı sayılır.</div>
+        <label class="check"><input type="checkbox" id="chkCoverage"> Kapsama haritasını göster</label>
+        <label class="check"><input type="checkbox" id="chkLines"> Plan çizgilerini (kapı, mobilya) göster</label>
+      </details>
+      <button class="next" data-next="report">Sonraki adım: Rapor →</button>
+    </div>
+
+    <!-- 4. RAPOR -->
+    <div class="tab" id="tab-report" hidden>
+      <div class="lead"><b>Proje ve teklif.</b> Kablo güzergâhı, cihaz seçimi, denetim ve teklif; hepsi rapora girer.</div>
+      <div class="box">
+        <h4>Altyapı ve kablo planı</h4>
+        <div class="seg2" id="cabMode">
+          <button data-m="auto" class="on">NVR kabini: otomatik (en kısa kablo)</button>
+          <button data-m="manual" id="btnCabinet">Kabin yerini seç</button>
+        </div>
+        <div class="grid2">
+          <label class="inline">Kayıt süresi (gün)<input id="repDays" type="number" value="30" step="1"></label>
+          <label class="inline">Günlük kayıt (saat)<input id="repHours" type="number" value="24" step="1"></label>
+          <label class="inline">Kayıt oranı (%, hareketle kayıtta ~30)<input id="repMotion" type="number" value="100" step="5" min="5" max="100"></label>
+          <label class="check"><input type="checkbox" id="chkCables" checked> Kablo yollarını göster</label>
+          <label class="inline" hidden>NVR kabininin katı<select id="cabFloor"></select></label>
+        </div>
+        <div id="infraBox"></div>
+      </div>
+      <div class="box"><h4>Proje denetimi</h4><div id="auditBox"></div></div>
+      <div class="box"><h4>Müşteri ve teklif bilgileri</h4>
+        <label><span>Firmanız</span><input id="qCompany" placeholder="Teklifi veren firma"></label>
+        <label><span>Müşteri adı</span><input id="qName"></label>
+        <div class="grid2"><label class="inline">Telefon<input id="qPhone"></label><label class="inline">Adres<input id="qAddr"></label>
+        <label class="inline">İndirim (%)<input id="qDisc" type="number" min="0" max="100" step="1"></label><label class="inline">KDV (%)<input id="qKdv" type="number" min="0" max="100" step="1"></label></div>
+      </div>
+      <div class="box"><h4>Malzeme ve teklif</h4><div id="bomBox"></div>
+        <details class="adv"><summary>Birim fiyatlar (tahmini, düzenleyin)</summary><div id="priceBox" class="grid2"></div></details>
+      </div>
+      <button id="btnReport" class="primary block big">📄 Rapor oluştur</button>
+      <button id="btnSheet" class="block">🧰 Montaj föyü (kurulum ekibi için)</button>
+      <div class="hint">Rapor tarayıcıda açılır; "Yazdır → PDF olarak kaydet" ile PDF alınır.</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="view3d"></div>
+    <div id="editorHost"></div>
+
+    <div id="dock" class="dock">
+      <div class="seg">
+        <button data-view="3d" title="3B görünüm">3B</button>
+        <button data-view="top" title="Üstten görünüm">Üstten</button>
+        <button data-view="fit" title="Tümünü sığdır">⤢</button>
+      </div>
+      <button id="btnReal" title="Çatı, cephe, bahçe ve bütün katlar">🏡 Dış görünüm</button>
+      <button id="btnCut" title="Duvarları alçaltıp içeriyi göster">✂ Kesit</button>
+      <button id="dockAdd" class="primary" title="Plana kamera koy (C)">＋ Kamera</button>
+      <button id="dockWalk" title="İçeri girip yürüyerek yerleştir (G)">🚶 İçeri gir</button>
+      <button id="btnEditor" hidden>✎ Planı düzenle</button>
+    </div>
+    <button id="btnBackTo3d" class="floatbar back primary" hidden>3B görünüme dön →</button>
+
+    <div id="walkHud" hidden>
+      <div class="walk-top">
+        <b>🚶 Yürüme modu</b>
+        <span><kbd>W A S D</kbd>/<kbd>oklar</kbd> yürü · <kbd>Shift</kbd> koş · fareyle sürükle: bak · <kbd>K</kbd> baktığın yere kamera · <kbd>Esc</kbd> çık</span>
+      </div>
+      <div id="crosshair">+</div>
+      <div class="walk-bottom">
+        <div id="walkInfo"></div>
+        <div id="walkSeen"></div>
+        <div class="row">
+          <button id="walkPlace" class="primary">📷 Baktığım yere kamera koy (K)</button>
+          <button id="walkCov" title="Yerde kapsama renkleri ve işaretler">🎨 Kapsama</button>
+          <button id="walkExit">Çık (Esc)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="simHud" hidden></div>
+    <div id="legend" hidden></div>
+    <div id="hint"></div>
+    <div id="emptyState">
+      <h2>Hoş geldiniz</h2>
+      <p class="muted">Binanın planını ekleyerek başlayın.</p>
+      <div class="empty-cards">
+        <button id="btnEmptyDxf"><span>📐</span><b>AutoCAD planı aç</b><small>DWG / DXF</small></button>
+        <button id="btnEmptyRooms"><span>✏️</span><b>Oda oda ölç</b><small>Çiz + lazer metre</small></button>
+        <button id="btnEmptyTemplate"><span>🏠</span><b>Hazır ev planı</b><small>1+1, 2+1, 3+1, dükkân</small></button>
+        <button id="btnEmptyPhoto"><span>📷</span><b>Fotoğraftan</b><small>Plan fotoğrafı + ölçü</small></button>
+      </div>
+      <button id="btnEmptyDemo" class="link">ya da örnek planla deneyin</button>
+    </div>
+  </main>
+</div>
+
+<div id="modal" hidden></div>
+<div id="busy" hidden><div class="spinner"></div><span id="busyText"></span></div>
+<div id="toast"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

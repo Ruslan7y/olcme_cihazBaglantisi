@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#10161f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kamera Ölçü">
+<title>Kamera Ölçü</title>
+<link rel="icon" href="ikon.png"><link rel="apple-touch-icon" href="ikon.png"><link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js", "three/addons/": "../lib/addons/" } }</script>
+<script src="../lib/nacl.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal" hidden></div>
+<div id="busy" hidden><i></i><span id="busyText"></span></div>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

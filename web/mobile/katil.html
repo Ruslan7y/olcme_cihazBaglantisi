@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kamera Ölçü: projeye katıl</title><link rel="icon" href="/mobile/ikon.png"><link rel="stylesheet" href="/mobile/app.css"></head>
+<body><div id="app"><div class="home first" style="padding-top:8vh"><img src="/mobile/ikon.png" alt="" width="84" height="84" style="border-radius:24px"><h1>Projeye katıl</h1>
+<p id="n">Bilgisayardaki projeye bu telefondan bağlanacaksınız.</p>
+<a id="ac" class="big-btn pri" style="display:none">Uygulamada aç</a><a id="apk" class="big-btn" style="display:none" href="/mobile/KameraOlcu.apk">Uygulamayı indir (Android)</a><a id="web" class="big-btn">Tarayıcıda devam et</a>
+<p id="s"></p></div></div>
+<style>a.big-btn{display:flex;align-items:center;justify-content:center;color:inherit;background:var(--bg3);text-decoration:none;font-weight:650;max-width:360px;box-sizing:border-box}a.pri{background:var(--or);color:#1b0d02}</style>
+<script>
+const d = location.hash.slice(1), $ = (i) => document.getElementById(i);
+$('web').href = '/mobile/index.html' + (d ? '#' + d : '');
+if (/Android/i.test(navigator.userAgent)) {
+  if (d) { $('ac').style.display = 'flex'; $('ac').href = 'kameraolcu://j?d=' + d; }
+  fetch('/mobile/KameraOlcu.apk', { method: 'HEAD' }).then((r) => { if (r.ok) { $('apk').style.display = 'flex'; $('s').textContent = 'Uygulama yüklü değilse önce indirip kurun, sonra bu sayfaya dönüp "Uygulamada aç" düğmesine basın.'; } }).catch(() => {});
+} else $('s').textContent = 'iPhone ve iPad\'de uygulama tarayıcıda çalışır. Paylaş düğmesinden "Ana Ekrana Ekle" derseniz simgesi telefona gelir.';
+if (!d) $('n').textContent = 'Bağlanmak için bilgisayardaki QR kodu okutun.';
+</script></body></html>

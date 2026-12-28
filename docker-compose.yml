@@ -1,0 +1,14 @@
+services:
+  olcu:
+    build: .
+    restart: unless-stopped
+    environment:
+      ERISIM_SIFRESI: ${ERISIM_SIFRESI:?.env dosyasina ERISIM_SIFRESI yazin}
+    volumes: [veri:/veri]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${ALAN_ADI:?.env dosyasina ALAN_ADI yazin} --to olcu:8765
+    volumes: [sertifika:/data]
+volumes: { veri: {}, sertifika: {} }

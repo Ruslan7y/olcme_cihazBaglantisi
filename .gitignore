@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+build/
+dist/
+*.spec
+*.kyp
+.env
+*.jks
+*.keystore
+android/cikti/
+node_modules/
