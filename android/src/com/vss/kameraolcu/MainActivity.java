@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
         ble = new Ble(this, new Ble.Out() {
             @Override
             public void send(final String json) {
-                runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__ble && window.__ble(" + json + ")", null); });
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript("window.__ble && window.__ble(" + json + ")", null); } });
             }
         });
         web.addJavascriptInterface(new Bridge(), "Yerel");
@@ -102,15 +102,15 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- ekranın çağırdıkları
     class Bridge {
         @JavascriptInterface public String takeInvite() { String t = invite; invite = null; return t == null ? "" : t; }
-        @JavascriptInterface public void bleScan() { withBle(() -> ble.scan()); }
-        @JavascriptInterface public void bleStop() { runOnUiThread(() -> ble.stopScan()); }
-        @JavascriptInterface public void bleConnect(final String addr) { withBle(() -> ble.connect(addr)); }
-        @JavascriptInterface public void bleWrite(final String svc, final String chr, final String b64) { runOnUiThread(() -> ble.write(svc, chr, b64)); }
-        @JavascriptInterface public void bleClose() { runOnUiThread(() -> ble.close()); }
+        @JavascriptInterface public void bleScan() { withBle(new Runnable() { @Override public void run() { ble.scan(); } }); }
+        @JavascriptInterface public void bleStop() { runOnUiThread(new Runnable() { @Override public void run() { ble.stopScan(); } }); }
+        @JavascriptInterface public void bleConnect(final String addr) { withBle(new Runnable() { @Override public void run() { ble.connect(addr); } }); }
+        @JavascriptInterface public void bleWrite(final String svc, final String chr, final String b64) { runOnUiThread(new Runnable() { @Override public void run() { ble.write(svc, chr, b64); } }); }
+        @JavascriptInterface public void bleClose() { runOnUiThread(new Runnable() { @Override public void run() { ble.close(); } }); }
     }
 
     private void withBle(final Runnable r) {
-        runOnUiThread(() -> {
+        runOnUiThread(new Runnable() { @Override public void run() {
             List<String> need = new ArrayList<>();
             // Bazı Android 12+ telefonlar konum izni olmadan tarama sonucu vermez; konum bilgisi okunmaz.
             String[] all = Build.VERSION.SDK_INT >= 31
@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
             if (need.isEmpty()) { r.run(); return; }
             bleWait = r;
             requestPermissions(need.toArray(new String[0]), REQ_BLE);
-        });
+        } });
     }
 
     @Override
@@ -141,14 +141,14 @@ public class MainActivity extends Activity {
     class Chrome extends WebChromeClient {
         @Override
         public void onPermissionRequest(final PermissionRequest q) {
-            runOnUiThread(() -> {
+            runOnUiThread(new Runnable() { @Override public void run() {
                 boolean video = false;
                 for (String r : q.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
                 if (!video || !HOST.equals(q.getOrigin().getHost())) { q.deny(); return; }
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { q.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE}); return; }
                 camWait = q;
                 requestPermissions(new String[] {Manifest.permission.CAMERA}, REQ_CAMERA);
-            });
+            } });
         }
 
         @Override

@@ -13,6 +13,8 @@ for d in mobile js lib; do cp -r "../web/$d" cikti/assets/web/; done
 rm -f cikti/assets/web/mobile/*.apk cikti/assets/web/mobile/katil.html
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp "$JAR" -d cikti/taslak $(find taslak -name "*.java")
 "$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -Xlint:-deprecation -cp "$JAR:cikti/taslak" -d cikti/sinif src/com/vss/kameraolcu/*.java
+# dx lambda ifadelerini çeviremez, uygulama telefonda kapanır: kalmışsa derleme durur
+if grep -rnE -- '->|::' src; then echo 'Java kodunda lambda kullanılamaz' >&2; exit 1; fi
 dalvik-exchange --dex --min-sdk-version=26 --output=cikti/classes.dex cikti/sinif
 aapt package ${DENEME:+--debug-mode} -f -M AndroidManifest.xml -S res -A cikti/assets -I "$JAR" -F cikti/ham.apk
 (cd cikti && aapt add ham.apk classes.dex >/dev/null)
