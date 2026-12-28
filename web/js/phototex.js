@@ -11,7 +11,7 @@ export async function flatten(id, src, q, wM, hM, max = 1024) {
   if (cache.has(key)) return cache.get(key);
   const job = (async () => {
     const img = await loadImage(src), a = wM / hM, W = Math.round(a >= 1 ? max : max * a), H = Math.round(a >= 1 ? max / a : max);
-    const canvas = rectify(img, q.map(([x, y]) => [x * img.width, y * img.height]), Math.max(64, W), Math.max(64, H));
+    const canvas = rectify(img, q.map(([x, y]) => [x * img.width, y * img.height]), Math.max(256, W), Math.max(256, H));
     return { canvas, color: wallColor(canvas) };
   })();
   cache.set(key, job); if (cache.size > 40) cache.delete(cache.keys().next().value);
@@ -33,15 +33,18 @@ function woodTex() {
 }
 const texOf = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
+/** Zemin / tavan dokusu. box: bütün oda tek fotoğraftan geldiyse doku odanın köşesinden başlar, tekrar etmez. */
+function spread(p, r) { const t = texOf(p.canvas); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(1 / p.w, 1 / p.d); if (p.box) t.offset.set(-Math.min(...r.verts.map((v) => v[0])) / p.w, -Math.min(...r.verts.map((v) => v[1])) / p.d); return t; }
+
 /** Fotoğrafı olan odaların kaplamalarını hazırlar. rooms: docRoom çıktıları, blob(id) -> dataURL. */
 export async function loadLooks(doc, rooms, blob) {
   const out = new Map();
   await Promise.all(rooms.map(async (r) => {
     const parts = {}, cols = [];
     await Promise.all(doc.list(`x/${r.id}/`).map(async ([part, x]) => {
-      const i = r.edges.findIndex((e) => e.id === part); if (part !== 'floor' && i < 0) return;
+      const i = r.edges.findIndex((e) => e.id === part); const flat = part === 'floor' || part === 'ceil'; if (!flat && i < 0) return;
       const src = await blob(x.p); if (!src) return;
-      try { const f = await flatten(x.p, src, x.q, part === 'floor' ? x.w : r.sol.L[i], part === 'floor' ? x.d : r.h); parts[part] = { ...f, w: x.w, d: x.d }; if (part !== 'floor' && f.color) cols.push(f.color); } catch { /* bozuk foto */ }
+      try { const f = await flatten(x.p, src, x.q, flat ? x.w : r.sol.L[i], flat ? x.d : r.h, x.box ? 2048 : 1024); parts[part] = { ...f, w: x.w, d: x.d, box: x.box }; if (!flat && f.color) cols.push(f.color); } catch { /* bozuk foto */ }
     }));
     const color = cols.length ? [0, 1, 2].map((k) => cols.reduce((s, c) => s + c[k], 0) / cols.length) : null;
     if (Object.keys(parts).length) out.set(r.id, { parts, color });
@@ -80,12 +83,12 @@ export function roomLayer(rooms, looks, { all = false, inset = 0, doorTop = 2.1,
       }
       for (const [q, c] of extra) face(q, new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
     }
-    if (all) { const s = new THREE.Shape(r.verts.map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#f7f6f3', side: THREE.BackSide })); m.position.y = r.h; m.userData = { ceiling: true }; m.visible = false; G.add(m); }
+    if (all) { const s = new THREE.Shape(r.verts.map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); const cl = look?.parts.ceil, m = new THREE.Mesh(g, new THREE.MeshBasicMaterial(cl ? { map: spread(cl, r), side: THREE.BackSide } : { color: '#f7f6f3', side: THREE.BackSide })); m.position.y = r.h; m.userData = { ceiling: true }; m.visible = false; G.add(m); }
     const fl = look?.parts.floor;
     if (fl || all) {
       const s = new THREE.Shape(r.verts.map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2);
       let mat;
-      if (fl) { const t = texOf(fl.canvas); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(1 / fl.w, 1 / fl.d); mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }); } else { const t = texOf(woodTex()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 1.2, 1 / 1.2); mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 }); }
+      if (fl) mat = fl.box && all ? new THREE.MeshBasicMaterial({ map: spread(fl, r) }) : new THREE.MeshStandardMaterial({ map: spread(fl, r), roughness: 0.7 }); else { const t = texOf(woodTex()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 1.2, 1 / 1.2); mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 }); }
       const m = new THREE.Mesh(g, mat); m.position.y = all ? 0 : 0.004; m.receiveShadow = true; m.userData = { room: r.id, floor: true }; G.add(m);
     }
   }

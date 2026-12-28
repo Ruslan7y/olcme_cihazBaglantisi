@@ -1,6 +1,6 @@
 // Fotoğraf ekranı: çek, üstüne ölçü çizgisi koy, cihazdan ya da elle ölç. Duvarın 4 köşesi işaretlenirse 3B'ye kaplanır.
 import { h, fmt, toast, loadImage, shrinkImage, readFileAsDataURL, pickFiles, busy } from '../js/ui.js';
-import { docRooms, docRoom, rid } from '../js/sync/plan.js';
+import { docRooms, docRoom, rid, newRoom, writeMeasure } from '../js/sync/plan.js';
 import { flatten } from '../js/phototex.js';
 import { drawMarks, photoLines, tag } from '../js/photomarks.js';
 import { ico, btn, sheet, form, confirm, PhotoCanvas } from './kit.js';
@@ -66,6 +66,7 @@ class Editor {
 
   _draw(g) {
     const at = (p) => this.pc.at(p), L = this.lines();
+    if (this.box) { this._drawBox(g, at); return; }
     if (this.quad) {
       const q = this.quad.map(at); g.fillStyle = 'rgba(31,95,214,.18)'; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath(); g.fill(); g.strokeStyle = '#1f5fd6'; g.lineWidth = 3; g.stroke();
       q.forEach((p, i) => { g.fillStyle = this.drag === i ? '#fff' : '#1f5fd6'; g.strokeStyle = '#fff'; g.beginPath(); g.arc(p[0], p[1], 13, 0, 7); g.fill(); g.stroke(); }); return;
@@ -97,19 +98,62 @@ class Editor {
 
   _dock() {
     const D = this.dock, A = this.app, can = A.canEdit(), l = this.line(); D.className = 'dock';
-    this.view.el.classList.remove('quad'); if (this.quad) { this._quadDock(); return; }
+    this.view.el.classList.remove('quad'); if (!this.quad) this.box = null; if (this.quad) { if (this.box) this._boxDock(); else this._quadDock(); return; }
     if (l && can) {
       D.classList.add('measure'); const val = l.k === 'text' ? h('div', {}, h('b', {}, l.txt)) : h('div', { class: `val ${l.v ? 'measured' : 'estimated'} ${l.s === 'deneme' ? 'sim' : ''}` }, l.v ? `${fmt(l.v, 3)} m` : 'Ölçü bekliyor', h('small', {}, 'Çizginin ucunu sürükleyerek düzeltebilirsiniz'));
       D.replaceChildren(h('div', { class: 'head' }, val, h('button', { class: 'x', 'aria-label': 'Sil', onclick: () => { A.edit((d) => [d.set(`p/${this.id}/l/${l.id}`, null)]); this.sel = null; this.refresh(); } }, ico('del')), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.sel = null; this.refresh(); } }, '✕')),
         l.k === 'line' ? measureInput(A, () => this.refresh()) : ''); return;
     }
     const T = (t, i, n) => btn(i, n, () => { this.tool = this.tool === t ? null : t; this.refresh(); }, this.tool === t ? 'on' : '');
-    D.replaceChildren(h('small', { class: 'dim' }, this.tool === 'line' ? 'Ölçülecek yerin iki ucu arasında parmağınızı sürükleyin.' : this.tool === 'text' ? 'Not eklemek için fotoğrafa dokunun.' : 'Bir çizgiye dokunun ya da araç seçin.'), can ? h('div', { class: 'tools' }, T('line', 'line', 'Ölçü çizgisi'), T('text', 'text', 'Not'), btn('wall', 'Duvara kapla', () => this._startQuad(), 'pri'), h('div', { class: 'cols' }, ...COLS.map((c) => h('button', { class: c === this.col ? 'on' : '', style: { background: c }, 'aria-label': 'Renk', onclick: () => { this.col = c; this.refresh(); } })))) : '');
+    D.replaceChildren(h('small', { class: 'dim' }, this.tool === 'line' ? 'Ölçülecek yerin iki ucu arasında parmağınızı sürükleyin.' : this.tool === 'text' ? 'Not eklemek için fotoğrafa dokunun.' : 'Bir çizgiye dokunun ya da araç seçin.'), can ? h('div', { class: 'tools' }, T('line', 'line', 'Ölçü çizgisi'), T('text', 'text', 'Not'), btn('wall', 'Duvara kapla', () => this._startQuad(), this.lines().some((q) => q.v) ? '' : 'pri'), h('div', { class: 'cols' }, ...COLS.map((c) => h('button', { class: c === this.col ? 'on' : '', style: { background: c }, 'aria-label': 'Renk', onclick: () => { this.col = c; this.refresh(); } })))) : '', can && this.lines().some((q) => q.v) ? h('button', { class: 'pri', onclick: () => this._startBox() }, ico('cube'), 'Bu ölçülerden 3B oda yap') : '');
+  }
+
+  // ------------------------------------------------------------ ölçülerden oda
+  /** Çizgilerin yönünden tahmin: dik = yükseklik, yatay (en alttaki) = en, eğik = derinlik. Kullanıcı onaylar. */
+  _guess() {
+    const W = this.img.width, H = this.img.height, L = this.lines().filter((l) => l.k === 'line').map((l) => ({ ...l, dx: Math.abs(l.a[0] - l.b[0]) * W, dy: Math.abs(l.a[1] - l.b[1]) * H, low: Math.max(l.a[1], l.b[1]) }));
+    const ver = L.filter((l) => l.dy > 3 * l.dx).sort((a, b) => a.a[0] - b.a[0]), hor = L.filter((l) => l.dx > 3 * l.dy).sort((a, b) => b.low - a.low), dia = L.filter((l) => l.dy <= 3 * l.dx && l.dx <= 3 * l.dy).sort((a, b) => (b.v || 0) - (a.v || 0)); return { ver, hor, dia, h: ver.find((l) => l.v), w: hor.find((l) => l.v), d: dia.find((l) => l.v) };
+  }
+  async _startBox() {
+    const q = this._guess(), n = docRooms(this.app.doc, this.app.floor).length, f = (l) => (l ? fmt(l.v, 2) : '');
+    if (this.app.doc.get(`bg/${this.app.floor}`)) { toast('Bu katta bilgisayardan gelen bir plan var. Plan ekranından yeni kat ekleyin.', 'warn', 5000); return; }
+    const v = await form('Ölçülerden 3B oda', [{ key: 'name', label: 'Ad', value: n ? `Oda ${n + 1}` : 'Koridor' }, { key: 'w', label: 'En: soldan sağa (m)', value: f(q.w), num: true, ph: 'Örneğin 1,00' }, { key: 'd', label: 'Boy: size en uzak yere kadar (m)', value: f(q.d), num: true, ph: 'Örneğin 25,00' }, { key: 'h', label: 'Yükseklik (m)', value: f(q.h), num: true, ph: 'Örneğin 3,00' }], 'Devam', 'Çizgilerinize bakarak doldurdum. Yanlış olanı düzeltin, eksik olanı yazın.'); if (!v) return;
+    const src = (l, val) => (l && Math.abs(l.v - val) < 0.006 ? l.s || 'elle' : 'elle'); this.dim = { ...v, name: v.name || 'Oda', sw: src(q.w, v.w), sd: src(q.d, v.d) };
+    // ön çerçeve ölçü çizgilerinden, arka çerçeve eğik çizginin uzak ucundan başlar
+    let x0 = 0.1, x1 = 0.9, y0 = 0.1, y1 = 0.92; const V = q.ver; if (V.length > 1) { const a = V[0], b = V[V.length - 1]; x0 = (a.a[0] + a.b[0]) / 2; x1 = (b.a[0] + b.b[0]) / 2; y0 = Math.min(a.a[1], a.b[1], b.a[1], b.b[1]); y1 = Math.max(a.low, b.low); } else if (q.w) { x0 = Math.min(q.w.a[0], q.w.b[0]); x1 = Math.max(q.w.a[0], q.w.b[0]); y1 = q.w.low; if (V[0]) y0 = Math.min(V[0].a[1], V[0].b[1]); }
+    if (x1 - x0 < 0.08) { x0 = 0.1; x1 = 0.9; } if (y1 - y0 < 0.08) { y0 = 0.1; y1 = 0.92; }
+    const far = q.d && (q.d.a[1] < q.d.b[1] ? q.d.a : q.d.b), k = q.d ? 0.2 : 0.4, bw = (x1 - x0) * k, bh = (y1 - y0) * k, cx = far ? Math.min(x1 - bw / 2, Math.max(x0 + bw / 2, far[0])) : (x0 + x1) / 2, by = far ? Math.max(y0 + bh, Math.min(y1, far[1])) : (y0 + y1) / 2 + bh / 2;
+    this.sel = null; this.box = true; this.quad = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [cx - bw / 2, by - bh], [cx + bw / 2, by - bh], [cx + bw / 2, by], [cx - bw / 2, by]]; this.refresh();
+  }
+  _drawBox(g, at) {
+    const q = this.quad.map(at), poly = (I, fill, line) => { g.beginPath(); I.forEach((i, k) => (k ? g.lineTo(...q[i]) : g.moveTo(...q[i]))); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = 3; g.stroke(); } };
+    poly([3, 2, 6, 7], 'rgba(31,95,214,.22)'); poly([0, 3, 7, 4], 'rgba(31,95,214,.10)'); poly([2, 1, 5, 6], 'rgba(31,95,214,.10)'); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(...q[i]); g.lineTo(...q[i + 4]); g.stroke(); } poly([0, 1, 2, 3], null, '#1f5fd6'); poly([4, 5, 6, 7], 'rgba(214,132,20,.25)', '#d68414');
+    q.forEach((p, i) => { g.fillStyle = this.drag === i ? '#fff' : i < 4 ? '#1f5fd6' : '#d68414'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(p[0], p[1], i < 4 ? 12 : 9, 0, 7); g.fill(); g.stroke(); });
+  }
+  _boxDock() {
+    this.view.el.classList.add('quad'); const D = this.dim;
+    this.dock.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, 'Çerçeveleri yerine oturtun'), h('small', {}, `${D.name} · ${fmt(D.w, 2)} × ${fmt(D.d, 2)} m · yükseklik ${fmt(D.h, 2)} m`))),
+      h('div', { class: 'key' }, h('span', {}, h('i', { style: { background: '#1f5fd6' } }), 'Mavi: size yakın taraftaki açıklık'), h('span', {}, h('i', { style: { background: '#d68414' } }), 'Turuncu: en uzaktaki duvar')), h('small', { class: 'dim' }, 'Köşeleri sürükleyin. İki parmakla fotoğrafı yakınlaştırabilirsiniz.'),
+      h('div', { class: 'row end' }, h('button', { onclick: () => { this.quad = null; this.refresh(); } }, 'Vazgeç'), h('button', { class: 'pri', onclick: () => this._applyBox() }, ico('cube'), '3B odayı oluştur')));
+  }
+  _applyBox() {
+    const [f0, f1, f2, f3, b0, b1, b2, b3] = this.quad.map((p) => p.map((v) => +v.toFixed(5))), conv = (q) => q.every(([x, y], i) => { const [a, b] = q[(i + 1) % 4], [c, d] = q[(i + 2) % 4]; return (a - x) * (d - b) - (b - y) * (c - a) > 1e-6; });
+    // odanın içinden bakışa göre: sol üst, sağ üst, sağ alt, sol alt
+    const Q = { back: [b0, b1, b2, b3], right: [b1, f1, f2, b2], left: [f0, b0, b3, f3], floor: [b3, b2, f2, f3] };
+    if (!conv([f0, f1, f2, f3]) || !conv(Q.back) || !conv(Q.right) || !conv(Q.left) || !conv(Q.floor)) { toast('Turuncu çerçeve mavinin içinde kalmalı ve köşeler birbirini geçmemeli.', 'warn', 5000); return; }
+    const A = this.app, V = this.dim, R = docRooms(A.doc, A.floor), X = R.flatMap((r) => r.verts.map((p) => p[0])), Y = R.flatMap((r) => r.verts.map((p) => p[1])), at = X.length ? [Math.max(...X) + 1, Math.min(...Y)] : [0, 0]; let id;
+    A.edit((D) => {
+      const n = newRoom(D, { edges: [[1, 0], [0, 1], [-1, 0], [0, -1]].map((dir, i) => ({ dir, sketch: i % 2 ? V.d : V.w, len: null })), origin: at, name: V.name, kind: V.d > 3 * V.w ? 'koridor' : 'oda', h: V.h, floor: A.floor }), ops = n.ops; id = n.id; const e = D.get(`r/${id}/shape`).map((q) => q.id), tx = (k, q, more = {}) => ops.push(D.set(`x/${id}/${k}`, { p: this.id, q, box: true, ...more }));
+      ops.push(...writeMeasure(D, id, e[0], V.w, V.sw), ...writeMeasure(D, id, e[1], V.d, V.sd)); if (V.w > 0.5) ops.push(D.set(`r/${id}/o/${rid('k')}`, { type: 'door', e: e[0], pos: 0.05, width: +(V.w - 0.1).toFixed(3) }));
+      tx(e[1], Q.right); tx(e[2], Q.back); tx(e[3], Q.left); tx('floor', Q.floor, { w: V.w, d: V.d }); if (conv([b0, b1, f1, f0].reverse())) tx('ceil', [b0, b1, f1, f0], { w: V.w, d: V.d });
+      ops.push(D.set(`p/${this.id}`, { ...D.get(`p/${this.id}`), room: id, e: e[2] })); return ops;
+    });
+    this.quad = this.box = null; A.enterNext = id; toast(`${V.name} 3B olarak oluşturuldu`, 'ok'); A.go('3b');
   }
 
   // ------------------------------------------------------------ 3B kaplama
   _startQuad() {
-    let r = docRoom(this.app.doc, this.p.room); if (!r) { const R = docRooms(this.app.doc, this.app.floor); if (!R.length) { toast('Önce plan ekranında odayı çizin.', 'warn'); return; } sheet((close) => h('div', { class: 'stack' }, h('h2', {}, 'Bu fotoğraf hangi odadan?'), ...R.map((q) => h('button', { class: 'item', onclick: () => { this.app.edit((D) => [D.set(`p/${this.id}`, { ...this.p, room: q.id })]); close(); this._startQuad(); } }, ico('plan'), h('span', {}, q.name))))); return; }
+    let r = docRoom(this.app.doc, this.p.room); if (!r) { const R = docRooms(this.app.doc, this.app.floor); if (!R.length) { if (this.lines().some((q) => q.v)) this._startBox(); else toast('Önce en, boy ve yüksekliği ölçün ya da Plan ekranında odayı çizin.', 'warn', 5000); return; } sheet((close) => h('div', { class: 'stack' }, h('h2', {}, 'Bu fotoğraf hangi odadan?'), ...R.map((q) => h('button', { class: 'item', onclick: () => { this.app.edit((D) => [D.set(`p/${this.id}`, { ...this.p, room: q.id })]); close(); this._startQuad(); } }, ico('plan'), h('span', {}, q.name))))); return; }
     const old = this.app.doc.list(`x/${r.id}/`).find(([, x]) => x.p === this.id); this.sel = null; this.part = old?.[0] || (r.edges.some((e) => e.id === this.p.e) ? this.p.e : r.edges[0].id); this.fw = old?.[1].w || 1; this.fd = old?.[1].d || 1;
     this.quad = old ? old[1].q.map((q) => [...q]) : [[0.12, 0.12], [0.88, 0.12], [0.88, 0.85], [0.12, 0.85]]; this.refresh();
   }
