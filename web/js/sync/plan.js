@@ -22,7 +22,8 @@ export function docRoom(doc, id) {
   const verts = sol.verts.map(([x, y]) => [x + pos[0], y + pos[1]]);
   const idx = new Map(shape.map((e, i) => [e.id, i]));
   const open = doc.list(`r/${id}/o/`).filter(([, o]) => idx.has(o.e)).map(([oid, o]) => ({ id: oid, ...o, side: idx.get(o.e) }));
-  return { id, name: info.name, kind: info.kind || 'oda', h: info.h || 2.8, floor: info.floor || 'f1', pos, edges, meas, sol, verts, open, area: Math.abs(signedArea(sol.verts)) };
+  const look = doc.get(`r/${id}/look`);
+  return { id, look, name: info.name, kind: info.kind || 'oda', h: info.h || 2.8, floor: info.floor || 'f1', pos, edges, meas, sol, verts, open, area: Math.abs(signedArea(sol.verts)) };
 }
 export const docRoomIds = (doc) => doc.list('r/').filter(([k]) => k.endsWith('/info')).map(([k]) => k.slice(0, -5));
 export const docRooms = (doc, floor = null) => docRoomIds(doc).map((id) => docRoom(doc, id)).filter((r) => r && (!floor || r.floor === floor));

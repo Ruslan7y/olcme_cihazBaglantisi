@@ -9,6 +9,8 @@
 //   r/<oda>/shape                     [{id, dir, sketch}]  (saat yönünün tersi)
 //   r/<oda>/m/<duvar>/<kişi>          {v: metre, s: kaynak}       herkesin ölçüsü ayrı durur
 //   r/<oda>/o/<açıklık>               {type, e: duvar, pos, width, sill, top, est}
+//   r/<oda>/look                      {w: duvar rengi, f: zemin}
+//   e/<eşya>                         {floor, type, x, y, rot, w, d, h, color}
 //   s/<merdiven>                     {floor, x, y, rot, shape, width}
 //   x/<oda>/<duvar|floor>             {p: foto, q: 4 köşe (0-1), w, d}   fotoğraftan kaplama
 //   p/<foto>                          {room, e, w, h, by, at, th, note}

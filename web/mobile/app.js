@@ -109,7 +109,7 @@ async function scan() {
 
 // ------------------------------------------------------------------ başlangıç
 /** Android geri tuşu. false dönerse uygulama kapanır. */
-window.__back = () => { if (window.__onBack?.()) return true; if (closeTop()) return true; if (P) { if (P.photos.ed && P.tab === 'foto') { if (P.photos.ed.quad) { P.photos.ed.quad = null; P.photos.ed.refresh(); } else P.photos.back(); } else if (P.tab !== 'plan') P.go('plan'); else if (P.plan.mode === 'ciz' || P.plan.sel || P.plan.st || P.plan.add) P.plan.select(null); else home(); return true; } return false; };
+window.__back = () => { if (window.__onBack?.()) return true; if (closeTop()) return true; if (P) { if (P.photos.ed && P.tab === 'foto') { if (P.photos.ed.quad) { P.photos.ed.quad = null; P.photos.ed.refresh(); } else P.photos.back(); } else if (P.tab !== 'plan') P.go('plan'); else if (P.plan.mode === 'ciz' || P.plan.sel || P.plan.st || P.plan.fu || P.plan.add) P.plan.select(null); else home(); return true; } return false; };
 window.__invite = (t) => join(t);
 window.__join = join; window.__takeHook = loadImage;
 document.addEventListener('visibilitychange', () => { if (document.hidden) P?.saveNow(); }); window.addEventListener('pagehide', () => P?.saveNow());

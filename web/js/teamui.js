@@ -6,10 +6,14 @@ import { Link, token, b64u, unb64u, inviteLink } from './sync/client.js';
 import { rid, docRoom, docRooms, docFloors, toProgramRoom, fromProgramRoom, roomChanges } from './sync/plan.js';
 import { roomEdges, doorSegments, edgeOpenings } from './roomsSource.js';
 import { loadLooks, roomLayer, freeLayer } from './phototex.js';
+import { ITEMS } from './furniture.js';
 import { drawMarks, photoLines } from './photomarks.js';
 
 const ROLE = { owner: 'Proje sahibi', editor: 'Ölçebilir', viewer: 'Yalnız izler', pending: 'Onay bekliyor' };
-const stairKey = (floor, s) => JSON.stringify({ floor, x: +(+s.x).toFixed(3), y: +(+s.y).toFixed(3), rot: +s.rot || 0, shape: s.shape, width: +s.width || 0.95 });
+/** Odalardan ayrı duran parçalar: belge öneki -> programdaki liste. */
+const THINGS = [['s/', 'stairs'], ['e/', 'furniture']];
+const thingKey = (floor, { id, H, x0, y0, ...s }) => { void id; void H; void x0; void y0; const o = { ...s, floor, x: +(+s.x).toFixed(3), y: +(+s.y).toFixed(3), rot: +s.rot || 0 }; return JSON.stringify(Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => [k, o[k]])); };
+const thingVal = (k) => Object.fromEntries(JSON.parse(k));
 const mark = (s) => `${s.length}:${s.slice(-32)}`;
 
 export class Team {
@@ -34,7 +38,7 @@ export class Team {
     const sec = await call('get_pref', `ekip_${t.room}`).catch(() => null); this.rec = { ...t, ...sec, ph: t.ph || {} }; this.doc = new Doc(t.member, t.dump); for (const [k, v] of Object.entries(t.blobs || {})) this.blobs.set(k, v);
     this._rebase(); this.lookSoon(); this.draw(); if (sec?.auto) this.start(sec.mode, sec.url, sec.access, true);
   }
-  _rebase() { this.base.clear(); this.sbase.clear(); for (const f of this.a.S().floors) for (const s of this.a.stairs(f.id)) if (this.doc.get(`s/${s.id}`)) this.sbase.set(s.id, stairKey(f.id, s)); for (const f of this.a.S().floors) for (const r of this.a.floorRooms(f.id) || []) if (this.doc.get(`r/${r.id}/info`)) this.base.set(r.id, { floor: f.id, ...fromProgramRoom(r, null) }); this.floors = new Map(this.a.S().floors.map((f) => [f.id, `${f.name}|${f.h}`])); }
+  _rebase() { this.base.clear(); this.sbase.clear(); for (const [p, k] of THINGS) for (const f of this.a.S().floors) for (const s of this.a.things(f.id, k)) if (this.doc.get(p + s.id)) this.sbase.set(p + s.id, thingKey(f.id, s)); for (const f of this.a.S().floors) for (const r of this.a.floorRooms(f.id) || []) if (this.doc.get(`r/${r.id}/info`)) this.base.set(r.id, { floor: f.id, ...fromProgramRoom(r, null) }); this.floors = new Map(this.a.S().floors.map((f) => [f.id, `${f.name}|${f.h}`])); }
 
   // ------------------------------------------------------------ bağlan
   async start(mode = 'lan', url = '', access = '', quiet = false) {
@@ -65,7 +69,10 @@ export class Team {
       for (const r of this.a.floorRooms(f.id) || []) { if (seen.has(r.id)) r.id = rid('o'); /* kat kopyalanınca aynı kimlik iki katta kalmasın */ seen.add(r.id); const b = this.base.get(r.id) || null, now = { floor: f.id, ...fromProgramRoom(r, b) }; ops.push(...roomChanges(D, f.id, r.id, b, now)); this.base.set(r.id, now); }
       const cams = this.a.cams(f.id).slice(0, 200), ck = `cams/${f.id}`; if (JSON.stringify(D.get(ck) || []) !== JSON.stringify(cams)) ops.push(D.set(ck, cams));
     }
-    const ss = new Set(); for (const f of S.floors) for (const s of this.a.stairs(f.id)) { if (ss.has(s.id)) s.id = rid('m'); ss.add(s.id); const k = stairKey(f.id, s); if (this.sbase.get(s.id) !== k) { ops.push(D.set(`s/${s.id}`, JSON.parse(k))); this.sbase.set(s.id, k); } } for (const id of [...this.sbase.keys()]) if (!ss.has(id)) { ops.push(D.set(`s/${id}`, null)); this.sbase.delete(id); }
+    for (const [p, kind] of THINGS) {
+      const ss = new Set(); for (const f of S.floors) for (const q of this.a.things(f.id, kind)) { if (!q.id || ss.has(q.id)) q.id = rid('e'); ss.add(q.id); const k = thingKey(f.id, q); if (this.sbase.get(p + q.id) !== k) { ops.push(D.set(p + q.id, thingVal(k))); this.sbase.set(p + q.id, k); } }
+      for (const id of [...this.sbase.keys()]) if (id.startsWith(p) && !ss.has(id.slice(2))) { ops.push(D.set(id, null)); this.sbase.delete(id); }
+    }
     const bg = this.a.plan(); if (bg) { const k = `bg/${S.floorId}`, had = D.get(k); if (bg.w ? had?.n !== bg.n : had) ops.push(D.set(k, bg.w ? bg : null)); }
     for (const [id, b] of [...this.base]) if (!seen.has(id)) { ops.push(...roomChanges(D, b.floor, id, b, null)); this.base.delete(id); }
     if (ops.length) { this.link.push(ops); this.lookSoon(); }
@@ -90,13 +97,16 @@ export class Team {
         this.base.set(id, { floor: fid, ...fromProgramRoom(i >= 0 ? list[i] : n, null) });
       }
       for (const f of touched) this.a.putFloorRooms(f);
-      if (keys.some((k) => k.startsWith('s/'))) { const all = D.list('s/'); this.sbase.clear(); for (const f of S.floors) { const l = all.filter(([, s]) => s.floor === f.id).map(([id, s]) => ({ id, x: s.x, y: s.y, rot: s.rot || 0, shape: s.shape === 'duz' ? 'duz' : 'U', width: s.width || 0.95 })); l.forEach((s) => this.sbase.set(s.id, stairKey(f.id, s))); if (JSON.stringify(l.map((s) => stairKey(f.id, s))) !== JSON.stringify(this.a.stairs(f.id).map((s) => stairKey(f.id, s)))) this.a.putStairs(f.id, l); } }
+      for (const [p, kind] of THINGS) if (keys.some((k) => k.startsWith(p))) {
+        const all = D.list(p).filter(([, q]) => kind !== 'furniture' || ITEMS[q.type]); for (const id of [...this.sbase.keys()]) if (id.startsWith(p)) this.sbase.delete(id);
+        for (const f of S.floors) { const l = all.filter(([, q]) => q.floor === f.id).map(([id, { floor, ...q }]) => { void floor; return { ...q, id }; }), K = (x) => JSON.stringify(x.map((q) => q.id + thingKey(f.id, q)).sort()); l.forEach((q) => this.sbase.set(p + q.id, thingKey(f.id, q))); if (K(l) !== K(this.a.things(f.id, kind))) this.a.putThings(f.id, kind, l); }
+      }
       if (keys.some((k) => k.startsWith('p/')) || ids.size) this._photos(); if (keys.some((k) => /^(x|r|p)\//.test(k))) this.lookSoon(); this.a.history(); this.redraw?.();
     } finally { this.lock--; }
   }
   _feed(keys, from) {
     const who = this.link.members.find((m) => m.id === from)?.name || 'Telefon'; let t = null; const m = keys.map((k) => k.match(/^r\/([^/]+)\/m\/([^/]+)\//)).find(Boolean);
-    if (m) { const r = docRoom(this.doc, m[1]), i = r?.edges.findIndex((e) => e.id === m[2]); if (r && i >= 0 && r.meas[i]) t = `${r.name}, duvar ${i + 1}: ${fmt(r.meas[i].v, 3)} m${r.meas[i].s === 'deneme' ? ' (deneme)' : ''}`; } else if (keys.some((k) => /^x\//.test(k))) t = 'duvar fotoğrafı 3B eve kaplandı'; else if (keys.some((k) => /^p\/[^/]+$/.test(k))) t = 'fotoğraf ekledi'; else if (keys.some((k) => /\/shape$/.test(k))) t = 'yeni oda çizdi'; else if (keys.some((k) => /\/o\//.test(k))) t = 'kapı ya da pencere ekledi'; else if (keys.some((k) => k.startsWith('s/'))) t = 'merdiveni düzenledi';
+    if (m) { const r = docRoom(this.doc, m[1]), i = r?.edges.findIndex((e) => e.id === m[2]); if (r && i >= 0 && r.meas[i]) t = `${r.name}, duvar ${i + 1}: ${fmt(r.meas[i].v, 3)} m${r.meas[i].s === 'deneme' ? ' (deneme)' : ''}`; } else if (keys.some((k) => /^x\//.test(k))) t = 'duvar fotoğrafı 3B eve kaplandı'; else if (keys.some((k) => /^p\/[^/]+$/.test(k))) t = 'fotoğraf ekledi'; else if (keys.some((k) => /\/shape$/.test(k))) t = 'yeni oda çizdi'; else if (keys.some((k) => /\/o\//.test(k))) t = 'kapı ya da pencere ekledi'; else if (keys.some((k) => k.startsWith('s/'))) t = 'merdiveni düzenledi'; else if (keys.some((k) => k.startsWith('e/'))) t = 'eşyaları düzenledi'; else if (keys.some((k) => /\/look$/.test(k))) t = 'renk ve zemin seçti';
     if (t) { this.feed.unshift({ who, t, at: Date.now() }); this.feed.length = Math.min(this.feed.length, 4); this.draw(); clearTimeout(this.ft); this.ft = setTimeout(() => { this.feed = []; this.draw(); }, 9000); }
   }
   /** Telefonda çekilen fotoğraflar, üzerindeki ölçülerle birlikte odanın fotoğraflarına (ve rapora) girer. */
@@ -115,7 +125,7 @@ export class Team {
   // ------------------------------------------------------------ fotoğraftan kaplama
   clearLooks() { freeLayer(this.layer); this.layer = null; }
   async looks() {
-    const run = (this.run = {}); if (!this.doc) { this.clearLooks(); return; } const fid = this.a.S().floorId, list = this.a.floorRooms(fid) || [], rooms = docRooms(this.doc, fid).filter((r) => this.doc.list(`x/${r.id}/`).length && list.some((q) => q.id === r.id)), looks = await loadLooks(this.doc, rooms, (id) => this.getBlob(id)); if (run !== this.run) return; this.clearLooks(); if (!looks.size) return;
+    const run = (this.run = {}); if (!this.doc) { this.clearLooks(); return; } const fid = this.a.S().floorId, list = this.a.floorRooms(fid) || [], rooms = docRooms(this.doc, fid).filter((r) => (r.look || this.doc.list(`x/${r.id}/`).some(([, x]) => !x.box)) && list.some((q) => q.id === r.id)), looks = await loadLooks(this.doc, rooms, (id) => this.getBlob(id)); if (run !== this.run) return; this.clearLooks(); if (!rooms.length) return;
     const seg = doorSegments(list), holesOf = (r, i) => { const q = list.find((k) => k.id === r.id), e = q && roomEdges(q)[i]; return e ? edgeOpenings(q, e, seg) : []; };
     this.layer = roomLayer(rooms, looks, { inset: 0.104, holesOf }); this.layer.name = 'foto'; this.a.viewer.setPhotoLayer(this.layer);
   }

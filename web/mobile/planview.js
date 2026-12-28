@@ -4,6 +4,9 @@ import { strokeToEdges, signedArea } from '../js/sketchGeom.js';
 import { h, fmt, toast } from '../js/ui.js';
 import { docRooms, docRoom, newRoom, writeMeasure, snapDelta, rid, docFloors } from '../js/sync/plan.js';
 import { pointInPolygon } from '../js/geometry.js';
+import { ITEMS, FURN_CATS, newItem, furnPoly } from '../js/furniture.js';
+import { FLOORS, WALLS, floorCanvas } from '../js/phototex.js';
+import { thumbs } from './thumbs.js';
 import { stairPoly, stairSpec, stairSteps, toWorld } from '../js/stairs.js';
 import { ico, btn, sheet, form, confirm, tag } from './kit.js';
 import { sim, SRC, openDevices, measureInput } from './device.js';
@@ -15,7 +18,7 @@ const centroid = (v) => { let a = 0, x = 0, y = 0; for (let i = 0, j = v.length 
 export class PlanView {
   /** app: {doc, edit(fn), canEdit(), floor, link, peers(), who(id), photoOf(room, edge)} */
   constructor(app) {
-    this.app = app; this.sel = null; this.st = null; this.add = null; this.mode = 'sec'; this.stroke = null; this.edit0 = null;
+    this.app = app; this.sel = null; this.st = null; this.fu = null; this.add = null; this.mode = 'sec'; this.stroke = null; this.edit0 = null;
     this.stage = h('div', { class: 'stage' }); this.dock = h('div', { class: 'dock' }); this.info = h('div', { class: 'plan-info' });
     this.el = h('section', { class: 'page plan' }, h('div', { class: 'stage-wrap' }, this.stage, this.info, h('div', { class: 'float' }, h('button', { 'aria-label': 'Geri al', onclick: () => app.undo() }, ico('undo')), h('button', { 'aria-label': 'Sığdır', onclick: () => this.fit() }, ico('fit')))), this.dock);
     this.cv = new Canvas2D(this.stage); let hh = 0; new ResizeObserver(() => { const v = this.stage.clientHeight; if (v && Math.abs(v - hh) > 30) { hh = v; if (this.sel && this.room) this.fit(this.room); } }).observe(this.stage); this.cv.draw = (g, w, H) => this.draw(g, w, H); this._bind();
@@ -23,8 +26,9 @@ export class PlanView {
   show() { this.cv.resize(); if (!this.fitted) this.fit(); this.update(); }
   rooms() { return docRooms(this.app.doc, this.app.floor); }
   stairs() { return this.app.doc.list('s/').filter(([k, s]) => !k.includes('/') && s.floor === this.app.floor).map(([id, s]) => ({ id, ...s })); }
+  items() { return this.app.doc.list('e/').filter(([, s]) => s.floor === this.app.floor && ITEMS[s.type]).map(([id, s]) => ({ id, ...s })); }
   get H() { return docFloors(this.app.doc).find((f) => f.id === this.app.floor)?.h || 3; }
-  update() { if (this.st && !this.stairs().some((s) => s.id === this.st)) this.st = null; this.list = this.rooms(); if (this.sel && !this.list.some((r) => r.id === this.sel.room)) this.sel = null; if (this.sel?.edge && !this.room?.edges.some((e) => e.id === this.sel.edge)) this.sel.edge = null; this.cv.redraw(); this.dockDraw(); }
+  update() { if (this.fu && !this.items().some((s) => s.id === this.fu)) this.fu = null; if (this.st && !this.stairs().some((s) => s.id === this.st)) this.st = null; this.list = this.rooms(); if (this.sel && !this.list.some((r) => r.id === this.sel.room)) this.sel = null; if (this.sel?.edge && !this.room?.edges.some((e) => e.id === this.sel.edge)) this.sel.edge = null; this.cv.redraw(); this.dockDraw(); }
   get room() { return this.sel && this.list?.find((r) => r.id === this.sel.room); }
   bg() { return this.app.doc.get(`bg/${this.app.floor}`); }
   fit(room = null) {
@@ -32,13 +36,14 @@ export class PlanView {
     if (!pts.length) { this.cv.fit(-1, -1, 9, 9, 30); return; } this.fitted = true;
     const X = pts.map((p) => p[0]), Y = pts.map((p) => p[1]); this.cv.fit(Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y), 64);
   }
-  select(room, edge = null, op = null) { this.mode = 'sec'; this.st = this.add = null; this.sel = room ? { room, edge, op } : null; this.step = op ? 'pos' : null; this.update(); this.app.presence(); }
+  select(room, edge = null, op = null) { this.mode = 'sec'; this.st = this.fu = this.add = null; this.sel = room ? { room, edge, op } : null; this.step = op ? 'pos' : null; this.update(); this.app.presence(); }
 
   // ------------------------------------------------------------ dokunma
   /** Dokunulan kapı ya da pencere. */
   _hitOpen(sx, sy) {
     let best = null; for (const r of this.list) for (const o of r.open) { const A = r.verts[o.side], d = r.edges[o.side].dir, P = (t) => this.cv.toScreen(A[0] + d[0] * t, A[1] + d[1] * t), p = P(o.pos), q = P(o.pos + o.width), k = segDist(sx, sy, ...p, ...q).d - (this.sel?.op === o.id ? 10 : 0); if (k < 18 && (!best || k < best.k)) best = { k, r, o }; } return best;
   }
+  _hitItem(w) { const l = this.items().filter((s) => pointInPolygon(w[0], w[1], furnPoly(s, 10 / this.cv.scale))); return l.find((s) => s.id === this.fu) || l.sort((a, b) => a.w * a.d - b.w * b.d)[0]; }
   _hitStair(w) { return this.stairs().find((s) => pointInPolygon(w[0], w[1], stairPoly(s, this.H))); }
   _hit(sx, sy) {
     const S = (p) => this.cv.toScreen(p[0], p[1]); let best = null;
@@ -53,6 +58,7 @@ export class PlanView {
       if (this.mode === 'ciz') { this.stroke = [w]; return; }
       if (!this.add && this.app.canEdit()) { // seçili kapı ya da merdiven sürüklenir
         const op = this.sel?.op && this._hitOpen(e.offsetX, e.offsetY); if (op && op.o.id === this.sel.op) { this.g0 = { x: e.offsetX, y: e.offsetY, w, op: op.o, r: op.r, moved: false }; return; }
+        const f = this.fu && this._hitItem(w); if (f && f.id === this.fu) { this.g0 = { x: e.offsetX, y: e.offsetY, w, fu: f, moved: false }; return; }
         const s = this.st && this._hitStair(w); if (s && s.id === this.st) { this.g0 = { x: e.offsetX, y: e.offsetY, w, st: s, moved: false }; return; }
       }
       const r = this.room, inside = r && !this.sel.edge && this.app.canEdit() && pointInPolygon(w[0], w[1], r.verts);
@@ -62,6 +68,7 @@ export class PlanView {
       if (C.touches > 1) return; if (this.stroke) { this.stroke.push(C.toWorld(e.offsetX, e.offsetY)); C.redraw(); return; }
       const q = this.g0; if (!q) return; const dx = e.offsetX - q.x, dy = e.offsetY - q.y; if (!q.moved && Math.hypot(dx, dy) < 9) return; q.moved = true;
       if (q.op) { const w = C.toWorld(e.offsetX, e.offsetY), d = q.r.edges[q.op.side].dir, L = q.r.sol.L[q.op.side], t = q.op.pos + (w[0] - q.w[0]) * d[0] + (w[1] - q.w[1]) * d[1]; this.mvOp = { id: q.op.id, pos: Math.round(Math.max(0, Math.min(L - q.op.width, t)) * 100) / 100 }; }
+      else if (q.fu) { const w = C.toWorld(e.offsetX, e.offsetY); this.mvFu = { ...q.fu, x: q.fu.x + w[0] - q.w[0], y: q.fu.y + w[1] - q.w[1] }; }
       else if (q.st) { const w = C.toWorld(e.offsetX, e.offsetY); this.mvSt = { ...q.st, x: q.st.x + w[0] - q.w[0], y: q.st.y + w[1] - q.w[1] }; }
       else if (q.drag) { const w = C.toWorld(e.offsetX, e.offsetY); this.shift = { id: q.drag.id, d: [w[0] - q.w[0], w[1] - q.w[1]] }; } else { C.ox = q.ox + dx; C.oy = q.oy + dy; } C.redraw();
     });
@@ -69,10 +76,12 @@ export class PlanView {
       if (this.stroke) { const s = this.stroke; this.stroke = null; this._stroke(s); return; }
       const q = this.g0; this.g0 = null; if (!q) return;
       if (this.mvOp) { const m = this.mvOp, k = `r/${q.r.id}/o/${m.id}`; this.mvOp = null; const v = this.app.doc.get(k); if (v) this.app.edit((D) => [D.set(k, { ...v, pos: m.pos })]); this.update(); return; }
+      if (this.mvFu) { const m = this.mvFu; this.mvFu = null; this._setItem(m, {}, true); return; }
       if (this.mvSt) { const { id, ...s } = this._stairSnap(this.mvSt); this.mvSt = null; this.app.edit((D) => [D.set(`s/${id}`, s)]); this.update(); return; }
       if (this.shift) { const r = this.list.find((k) => k.id === this.shift.id), d = this.shift.d; this.shift = null; if (r) { const v = r.verts.map(([x, y]) => [x + d[0], y + d[1]]), s = snapDelta({ id: r.id, verts: v }, this.list, 14 / C.scale + 0.15) || [0, 0]; this.app.edit((D) => [D.set(`r/${r.id}/pos`, [r.pos[0] + d[0] + s[0], r.pos[1] + d[1] + s[1]])]); } return; }
       if (q.moved || e.type === 'pointercancel') return;
       if (this.add) { this._place(q); return; }
+      const it = this._hitItem(q.w); if (it) { this.select(null); this.fu = it.id; this.update(); return; }
       const op = this._hitOpen(q.x, q.y); if (op) { this.select(op.r.id, op.r.edges[op.o.side].id, op.o.id); return; }
       const hit = this._hit(q.x, q.y); if (hit && !(this.st && this._hitStair(q.w))) { this.select(hit.room, hit.edge); return; }
       const sr = this._hitStair(q.w); if (sr) { this.sel = null; this.select(null); this.st = sr.id; this.update(); return; }
@@ -96,9 +105,33 @@ export class PlanView {
   }
   // ------------------------------------------------------------ kapı, pencere, merdiven ekleme
   _place(q) {
-    const type = this.add; if (type === 'stair') { const s = this._stairFit(q.w), id = rid('m'); this.add = null; this.app.edit((D) => [D.set(`s/${id}`, s)]); this.st = id; this.update(); if (s.bad) toast('Merdiven buraya tam sığmıyor. Sürükleyin, döndürün ya da biçimini değiştirin.', 'warn', 5000); return; }
+    const type = this.add; if (ITEMS[type]) { const id = rid('e'), it = this._itemSnap(newItem(type, q.w[0], q.w[1]), true); this.add = null; this.app.edit((D) => [D.set(`e/${id}`, { ...it, floor: this.app.floor })]); this.fu = id; this.update(); return; }
+    if (type === 'stair') { const s = this._stairFit(q.w), id = rid('m'); this.add = null; this.app.edit((D) => [D.set(`s/${id}`, s)]); this.st = id; this.update(); if (s.bad) toast('Merdiven buraya tam sığmıyor. Sürükleyin, döndürün ya da biçimini değiştirin.', 'warn', 5000); return; }
     let hit = this._hit(q.x, q.y); if (!hit) { const r = this.list.find((k) => pointInPolygon(q.w[0], q.w[1], k.verts)); if (r) { let b = null; r.verts.forEach((v, i) => { const n = r.verts[(i + 1) % r.verts.length], d = segDist(q.w[0], q.w[1], ...v, ...n).d; if (!b || d < b.d) b = { d, i }; }); hit = { room: r.id, edge: r.edges[b.i].id }; } }
     if (!hit) { toast('Bir duvara dokunun.', 'warn'); return; } const r = this.list.find((k) => k.id === hit.room), i = r.edges.findIndex((e) => e.id === hit.edge), A = r.verts[i], d = r.edges[i].dir; this.add = null; this.sel = { room: r.id, edge: hit.edge, op: null }; this._addOpen(type, (q.w[0] - A[0]) * d[0] + (q.w[1] - A[1]) * d[1]);
+  }
+  /** Eşya odanın dışına taşmaz; sırtı duvara gelen eşya (dolap, kanepe...) yakındaki duvara kendisi yaslanır. */
+  _itemSnap(it, first = false) {
+    const r = this.list.find((k) => pointInPolygon(it.x, it.y, k.verts)); it = { ...it }; if (r) {
+      if (ITEMS[it.type].wall) { let b = null; r.verts.forEach((a, i) => { const e = r.edges[i].dir, L = r.sol.L[i], n = [-e[1], e[0]], t = (it.x - a[0]) * e[0] + (it.y - a[1]) * e[1], d = (it.x - a[0]) * n[0] + (it.y - a[1]) * n[1]; if (t < 0 || t > L || d < 0) return; if (!b || d < b.d) b = { d, n, a, e, t, L }; }); if (b && b.d < it.d / 2 + (first ? 1.2 : 0.35)) { const t = b.L > it.w + 0.2 ? Math.min(b.L - it.w / 2 - 0.1, Math.max(it.w / 2 + 0.1, b.t)) : b.L / 2, d = it.d / 2 + 0.11; it.rot = (Math.round((Math.atan2(-b.n[0], b.n[1]) * 180) / Math.PI) + 360) % 360; it.x = b.a[0] + b.e[0] * t + b.n[0] * d; it.y = b.a[1] + b.e[1] * t + b.n[1] * d; } }
+      const p = furnPoly(it); for (const [k, n] of [[0, 'x'], [1, 'y']]) { const a = Math.min(...p.map((v) => v[k])), b = Math.max(...p.map((v) => v[k])), A = Math.min(...r.verts.map((v) => v[k])) + 0.1, B = Math.max(...r.verts.map((v) => v[k])) - 0.1; if (b - a <= B - A) it[n] += a < A ? A - a : b > B ? B - b : 0; }
+    }
+    it.x = +it.x.toFixed(3); it.y = +it.y.toFixed(3); return it;
+  }
+  _setItem(s, m, snap = false) { let { id, ...v } = { ...s, ...m }; if (snap) v = this._itemSnap(v); this.app.edit((D) => [D.set(`e/${id}`, v)]); this.update(); }
+  /** Eşya kataloğu: resme dokunulur, sonra plandaki yerine dokunulur. */
+  pickItem() {
+    if (!this.list.length) { toast('Önce oda ekleyin.', 'warn'); return; } let cat = this.cat || FURN_CATS[0]; sheet((close) => {
+      const chips = h('div', { class: 'chips scroll-x' }), grid = h('div', { class: 'cat-grid' }); const draw = () => { this.cat = cat; chips.replaceChildren(...FURN_CATS.map((c) => h('button', { class: c === cat ? 'on' : '', onclick: () => { cat = c; draw(); } }, c))); grid.replaceChildren(...Object.entries(ITEMS).filter(([, o]) => o.cat === cat).map(([k, o]) => { const im = h('img', { alt: '' }); thumbs(k).then((u) => { if (u) im.src = u; }); return h('button', { onclick: () => { this.select(null); this.add = k; this.update(); close(); } }, im, h('b', {}, o.name), h('small', {}, `${fmt(o.w, 2)} × ${fmt(o.d, 2)} m`)); })); }; draw(); return h('div', { class: 'stack' }, h('h2', {}, 'Eşya ekle'), chips, grid);
+    });
+  }
+  /** Duvar rengi ve zemin. */
+  lookSheet(id) {
+    const r = docRoom(this.app.doc, id); if (!r) return; const cur = { w: r.look?.w || WALLS[0][0], f: r.look?.f || 'ahsap' }; let all = false; sheet((close) => {
+      const box = h('div', { class: 'stack' }), save = () => { const ids = all ? docRooms(this.app.doc).map((q) => q.id) : [id]; this.app.edit((D) => ids.map((q) => D.set(`r/${q}/look`, { ...cur }))); }; const c = h('input', { type: 'checkbox' }); c.onchange = () => { all = c.checked; };
+      const own = h('input', { type: 'color', value: cur.w, 'aria-label': 'Başka renk' }); own.onchange = () => { cur.w = own.value; draw(); };
+      const draw = () => { own.value = cur.w; box.replaceChildren(h('h2', {}, `${r.name}: renk ve zemin`), h('h3', {}, 'Duvar rengi'), h('div', { class: 'swatches' }, ...WALLS.map(([v, n]) => h('button', { class: v === cur.w ? 'on' : '', 'aria-label': n, title: n, style: { background: v }, onclick: () => { cur.w = v; draw(); } })), own), h('h3', {}, 'Zemin'), h('div', { class: 'floors' }, ...Object.entries(FLOORS).map(([k, o]) => { const cv = h('canvas'); cv.width = cv.height = 96; cv.getContext('2d').drawImage(floorCanvas(k), 0, 0, 512, 512, 0, 0, 96, 96); return h('button', { class: k === cur.f ? 'on' : '', onclick: () => { cur.f = k; draw(); } }, cv, o.name); })), h('label', { class: 'chk' }, c, ' Bütün odalara uygula'), h('div', { class: 'row end' }, h('button', { onclick: close }, 'Vazgeç'), h('button', { class: 'pri', onclick: () => { save(); close(); } }, 'Uygula'))); }; draw(); return box;
+    });
   }
   /** Merdiveni dokunulan yere, odaların içinde kalacak yönde koyar. */
   _stairFit(w) {
@@ -142,7 +175,11 @@ export class PlanView {
     this.info.append(h('button', { class: 'pill', onclick: () => this._floors() }, ico('layers'), fl.find((f) => f.id === A.floor)?.name || 'Kat'), ...(this.list.length ? [h('span', { class: 'pill' }, `${this.list.length} oda · ${fmt(area, 1)} m²`)] : []), ...(simN ? [h('span', { class: 'pill sim' }, `${simN} deneme ölçüsü`)] : []));
     if (A.link?.state === 'pending') { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Onay bekleniyor'), h('span', {}, 'Bilgisayardaki kişi "Telefon bağla" ekranından sizi onaylayınca plan burada açılacak.'))); return; }
     if (this.mode === 'ciz') { const c = h('input', { type: 'checkbox', checked: !!this.diag }); c.onchange = () => { this.diag = c.checked; }; D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Odanın çevresini parmağınızla çizin'), h('span', {}, 'Tek çizgide, başladığınız noktaya dönün. Eğri olması önemli değil.')), h('div', { class: 'row' }, h('label', { class: 'chk' }, c, ' Eğik duvar var'), h('button', { onclick: () => { this.mode = 'sec'; this.stroke = null; this.update(); } }, 'Vazgeç'))); return; }
-    if (this.add) { const N = { door: ['Kapı', 'Kapının olduğu duvara dokunun.'], window: ['Pencere', 'Pencerenin olduğu duvara dokunun.'], stair: ['Merdiven', 'Merdivenin olacağı yere dokunun.'] }[this.add]; D.replaceChildren(h('div', { class: 'head' }, h('div', { class: 'hint' }, h('b', {}, `${N[0]} ekle`), h('span', {}, N[1])), h('button', { onclick: () => { this.add = null; this.update(); } }, 'Vazgeç'))); return; }
+    if (this.add) { const N = { door: ['Kapı', 'Kapının olduğu duvara dokunun.'], window: ['Pencere', 'Pencerenin olduğu duvara dokunun.'], stair: ['Merdiven', 'Merdivenin olacağı yere dokunun.'] }[this.add] || [ITEMS[this.add].name, 'Odada koyacağınız yere dokunun.']; D.replaceChildren(h('div', { class: 'head' }, h('div', { class: 'hint' }, h('b', {}, `${N[0]} ekle`), h('span', {}, N[1])), h('button', { onclick: () => { this.add = null; this.update(); } }, 'Vazgeç'))); return; }
+    const it = this.fu && this.items().find((q) => q.id === this.fu); if (it) {
+      D.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, ITEMS[it.type].name), h('small', {}, `${fmt(it.w, 2)} × ${fmt(it.d, 2)} m · yükseklik ${fmt(it.h, 2)} m`)), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.fu = null; this.update(); } }, '✕')),
+        can ? h('div', { class: 'tools' }, btn('turn', 'Döndür', () => this._setItem(it, { rot: ((it.rot || 0) + 90) % 360 })), btn('copy', 'Çoğalt', () => { const id = rid('e'), { id: o, ...v } = it, a = ((it.rot || 0) * Math.PI) / 180; void o; const n = this._itemSnap({ ...v, x: it.x + Math.cos(a) * (it.w + 0.08), y: it.y + Math.sin(a) * (it.w + 0.08) }); this.app.edit((d) => [d.set(`e/${id}`, n)]); this.fu = id; this.update(); }), btn('edit', 'Ölçü', async () => { const v = await form(ITEMS[it.type].name, [{ key: 'w', label: 'En (m)', value: fmt(it.w, 2), num: true }, { key: 'd', label: 'Derinlik (m)', value: fmt(it.d, 2), num: true }, { key: 'h', label: 'Yükseklik (m)', value: fmt(it.h, 2), num: true }]); if (v) this._setItem(it, { w: Math.min(12, v.w), d: Math.min(12, v.d), h: Math.min(8, v.h) }, true); }), btn('del', 'Sil', () => { A.edit((d) => [d.set(`e/${it.id}`, null)]); this.fu = null; this.update(); })) : null, can ? h('small', { class: 'dim' }, 'Taşımak için tutup sürükleyin.') : null); return;
+    }
     const s = this.st && this.stairs().find((q) => q.id === this.st); if (s) {
       const sp = stairSpec(s, this.H), k = fl.findIndex((f) => f.id === A.floor);
       D.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, 'Merdiven'), h('small', {}, `${s.shape === 'U' ? 'Dönüşlü' : 'Düz'} · ${sp.n} basamak · en ${fmt(sp.fw, 2)} m · kat yüksekliği ${fmt(this.H, 2)} m`)), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.st = null; this.update(); } }, '✕')),
@@ -151,13 +188,13 @@ export class PlanView {
     }
     if (!r) {
       if (this.bg()) { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Bilgisayardaki plan'), h('span', {}, 'Bu katın planı bilgisayarda hazırlanmış, buradan yalnız görülür. Telefondan ölçü almak için yeni kat açın.')), can ? h('div', { class: 'tools flat' }, btn('stair', 'Merdiven', () => { this.add = 'stair'; this.update(); })) : ''); return; }
-      D.replaceChildren(...(this.list.length ? [] : [h('div', { class: 'hint' }, h('b', {}, can ? 'İlk odayı ekleyin' : 'Henüz oda yok'), can ? h('span', {}, 'Odanın kaba şeklini çizin, sonra duvarları sırayla ölçün.') : null)]), can ? h('div', { class: 'tools' }, btn('pen', 'Oda çiz', () => { this.mode = 'ciz'; this.sel = null; this.update(); }, 'pri'), btn('rect', 'Dikdörtgen', () => this._rect()), btn('cam', 'Fotoğraf', () => A.camera())) : '', can && this.list.length ? h('div', { class: 'tools flat' }, ...[['door', 'door', 'Kapı'], ['window', 'win', 'Pencere'], ['stair', 'stair', 'Merdiven']].map(([t, i, n]) => btn(i, n, () => { this.add = t; this.update(); }))) : ''); return;
+      D.replaceChildren(...(this.list.length ? [] : [h('div', { class: 'hint' }, h('b', {}, can ? 'İlk odayı ekleyin' : 'Henüz oda yok'), can ? h('span', {}, 'Odanın kaba şeklini çizin, sonra duvarları sırayla ölçün.') : null)]), can ? h('div', { class: 'tools' }, btn('pen', 'Oda çiz', () => { this.mode = 'ciz'; this.sel = null; this.update(); }, 'pri'), btn('rect', 'Dikdörtgen', () => this._rect()), btn('cam', 'Fotoğraf', () => A.camera())) : '', can && this.list.length ? h('div', { class: 'tools flat' }, ...[['door', 'door', 'Kapı'], ['window', 'win', 'Pencere'], ['stair', 'stair', 'Merdiven']].map(([t, i, n]) => btn(i, n, () => { this.add = t; this.update(); })), btn('chair', 'Eşya', () => this.pickItem())) : ''); return;
     }
     if (!this.sel.edge) {
       const put = (t) => () => { const id = r.id; this.add = t; this.sel = { room: id, edge: null, op: null }; this.update(); }; const left = r.sol.status.filter((s) => s === 'estimated').length, nx = r.edges[r.sol.status.indexOf('estimated')] || r.edges[0];
       D.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, r.name), h('small', {}, `${fmt(r.area, 2)} m² · tavan ${fmt(r.h, 2)} m · ${left ? 'ölçülecek duvar var' : 'ölçüler tamam'}`)), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => this.select(null) }, '✕')), this._warn(r),
         h('div', { class: 'tools' }, can ? btn('line', 'Ölç', () => this.select(r.id, nx.id), 'pri') : null, can ? btn('edit', 'Ad, tavan', () => this._edit(r)) : null, btn('cam', 'Fotoğraf', () => A.camera(r.id)), can ? btn('del', 'Sil', async () => { if (await confirm(`${r.name} silinsin mi?`, 'Oda, ölçüleri ve kapıları herkesten silinir. Geri al düğmesiyle dönebilirsiniz.', 'Sil')) { A.edit((d) => [d.set(`r/${r.id}/info`, null)]); this.select(null); } }) : null),
-        can ? h('div', { class: 'tools flat' }, btn('door', 'Kapı', put('door')), btn('win', 'Pencere', put('window')), btn('stair', 'Merdiven', put('stair'))) : null, can ? h('small', { class: 'dim' }, 'Odayı taşımak için içinden tutup sürükleyin.') : null); return;
+        can ? h('div', { class: 'tools flat' }, btn('door', 'Kapı', put('door')), btn('win', 'Pencere', put('window')), btn('chair', 'Eşya', () => this.pickItem()), btn('paint', 'Renk, zemin', () => this.lookSheet(r.id))) : null, can ? h('small', { class: 'dim' }, 'Odayı taşımak için içinden tutup sürükleyin.') : null); return;
     }
     const i = r.edges.findIndex((e) => e.id === this.sel.edge), m = r.meas[i], st = r.sol.status[i], n = r.edges.length, go = (d) => this.select(r.id, r.edges[(i + d + n) % n].id), op = this.sel.op && r.open.find((o) => o.id === this.sel.op);
     const LBL = { pos: 'Yeşil noktadan uzaklık', width: 'Genişlik', sill: 'Yerden alt kenar', top: 'Yerden üst kenar' };
@@ -179,6 +216,11 @@ export class PlanView {
   async _newFloor() { const A = this.app, fl = docFloors(A.doc); { { const v = await form('Yeni kat', [{ key: 'name', label: 'Kat adı', value: `${fl.length}. kat` }, { key: 'h', label: 'Kat yüksekliği (m)', value: '3,00', num: true }]); if (!v) return; const id = rid('f'); A.edit((d) => [...(d.list('f/').length ? [] : [d.set('f/f1', { name: 'Zemin kat', h: 3, i: 0 })]), d.set(`f/${id}`, { name: v.name || 'Kat', h: v.h, i: Math.max(...fl.map((f) => f.i || 0)) + 1 })]); A.setFloor(id); this.sel = this.st = null; this.update(); this.fit(); } } }
 
   // ------------------------------------------------------------ çizim
+  _drawItem(g, S, s) {
+    const on = s.id === this.fu, p = furnPoly(s).map(S), flat = ITEMS[s.type].flat, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.fillStyle = on ? '#dfe9fc' : flat ? '#f3ebe4' : '#ece7df'; g.fill(); g.strokeStyle = on ? COL.active : '#9a8f80'; g.lineWidth = on ? 3 : 1.5; g.stroke();
+    if (!flat) { const a = mid(p[0], p[3]), b = mid(p[1], p[2]), k = 0.12; g.lineWidth = on ? 3 : 2.5; g.beginPath(); g.moveTo(p[0][0] + (p[3][0] - p[0][0]) * k, p[0][1] + (p[3][1] - p[0][1]) * k); g.lineTo(p[1][0] + (p[2][0] - p[1][0]) * k, p[1][1] + (p[2][1] - p[1][1]) * k); g.stroke(); void a; void b; } // kalın çizgi: eşyanın arkası
+    const c = mid(p[0], p[2]), w = Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), t = ITEMS[s.type].name.split(/ \(| \+| \//)[0]; g.font = '11px system-ui, Roboto, sans-serif'; if (g.measureText(t).width < w - 6) { g.fillStyle = on ? COL.active : '#6b6257'; g.textAlign = 'center'; g.fillText(t, c[0], c[1] + 4); g.textAlign = 'left'; }
+  }
   _drawStair(g, S, s) {
     const on = s.id === this.st, sp = stairSpec(s, this.H), P = (u, v) => S(toWorld(s, sp, u, v)), R = (a, b, c, d) => { g.beginPath(); [[a, b], [c, b], [c, d], [a, d]].forEach((q, i) => (i ? g.lineTo(...P(...q)) : g.moveTo(...P(...q)))); g.closePath(); };
     R(0, 0, sp.W, sp.D); g.fillStyle = on ? '#dfe9fc' : '#fff'; g.fill(); g.strokeStyle = on ? COL.active : COL.soft; g.lineWidth = 1.2; for (const q of stairSteps(sp)) { R(q.u0, q.v0, q.u1, q.v1); g.stroke(); } g.lineWidth = on ? 3.5 : 2; R(0, 0, sp.W, sp.D); g.stroke();
@@ -210,7 +252,7 @@ export class PlanView {
       const c = S(centroid(v)), ww = Math.max(...pt.map((p) => p[0])) - Math.min(...pt.map((p) => p[0])); if (ww > 110) { placed.push([c[0], c[1] + 4, r.name.length * 8 + 8, 38]); g.textAlign = 'center'; g.fillStyle = COL.ink; g.font = '600 14px system-ui, Roboto, sans-serif'; g.fillText(r.name, c[0], c[1] - 1); g.fillStyle = COL.soft; g.font = '12px system-ui, Roboto, sans-serif'; g.fillText(`${fmt(r.area, 1)} m²`, c[0], c[1] + 15); g.textAlign = 'left'; }
       const pr = peers.filter((p) => p.room === r.id); pr.forEach((p, k) => tag(g, c[0], c[1] + 36 + k * 24, p.name, p.color, '#fff', 12));
     }
-    late.forEach((f) => f()); for (const r of order) for (const o of r.open) { const A = r.verts[o.side], d = r.edges[o.side].dir, m = S([A[0] + d[0] * (o.pos + o.width / 2) - d[1] * o.width * 0.4, A[1] + d[1] * (o.pos + o.width / 2) + d[0] * o.width * 0.4]), z = Math.max(14, o.width * C.scale); if (o.type !== 'window') placed.push([...m, z, z]); } for (const s of this.stairs()) this._drawStair(g, S, this.mvSt?.id === s.id ? this.mvSt : s);
+    late.forEach((f) => f()); for (const s of this.items()) this._drawItem(g, S, this.mvFu?.id === s.id ? this.mvFu : s); for (const r of order) for (const o of r.open) { const A = r.verts[o.side], d = r.edges[o.side].dir, m = S([A[0] + d[0] * (o.pos + o.width / 2) - d[1] * o.width * 0.4, A[1] + d[1] * (o.pos + o.width / 2) + d[0] * o.width * 0.4]), z = Math.max(14, o.width * C.scale); if (o.type !== 'window') placed.push([...m, z, z]); } for (const s of this.stairs()) this._drawStair(g, S, this.mvSt?.id === s.id ? this.mvSt : s);
     // ölçü etiketleri: önce odanın içi, yer yoksa dışı denenir; üst üste binecekse yazılmaz (seçili duvar hep yazılır)
     for (const q of tags.sort((a, b) => b.act - a.act || b.on - a.on || b.len - a.len)) {
       const { r, i, e, act } = q, s = r.sol.status[i], m = r.meas[i], text = `${s === 'estimated' ? '≈ ' : ''}${fmt(r.sol.L[i], 2)}`, px = q.on ? 13 : 12, w = text.length * px * 0.58 + 16, hh = px + 12, off = q.vert ? w / 2 + 7 : 18; let at = null;

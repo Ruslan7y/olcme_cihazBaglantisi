@@ -5,6 +5,7 @@ import { h, toast } from '../js/ui.js';
 import { docRooms, docFloors, toProgramRoom } from '../js/sync/plan.js';
 import { roomEdges, doorSegments, edgeOpenings } from '../js/roomsSource.js';
 import { stairMesh } from '../js/house.js';
+import { furnMesh } from '../js/furniture.js';
 import { loadLooks, roomLayer, freeLayer } from '../js/phototex.js';
 import { pointInPolygon } from '../js/geometry.js';
 import { ico, btn } from './kit.js';
@@ -26,9 +27,9 @@ export class View3 {
   async update() {
     if (!this.r) return; const run = (this.run = {}), rooms = docRooms(this.app.doc, this.app.floor).filter((r) => r.sol.L.every((l) => l > 0)); this.rooms = rooms; const looks = await loadLooks(this.app.doc, rooms, (id) => this.app.blob(id)); if (run !== this.run) return;
     freeLayer(this.g); const pr = rooms.map(toProgramRoom), seg = doorSegments(pr); this.g = roomLayer(rooms, looks, { all: true, holesOf: (r, i) => { const q = pr[rooms.indexOf(r)]; return edgeOpenings(q, roomEdges(q)[i], seg); } }); // komşu odadaki kapı bu odadan da görünür
-    const fh = docFloors(this.app.doc).find((f) => f.id === this.app.floor)?.h || 3; for (const [, s] of this.app.doc.list('s/')) if (s.floor === this.app.floor) this.g.add(stairMesh(s, fh)); this.s.add(this.g); this.n = [...looks.values()].reduce((s, l) => s + Object.keys(l.parts).length, 0);
-    const key = rooms.map((r) => r.id).join(); if (key !== this.key) { this.key = key; if (this.inside && !rooms.some((r) => r.id === this.inside)) this.inside = null; this.wantFit = true; } if (this.n && !this.hadPhoto) { this.hadPhoto = true; this.wantFit = true; } if (this.wantFit && !this.inside) { this.wantFit = false; this.fit(); } const go = rooms.find((r) => r.id === this.app.enterNext); if (go) { this.app.enterNext = null; const e = go.edges[1]; this.yaw = Math.atan2(e.dir[1], e.dir[0]); this.enter(go); const p = go.verts[0], w = go.edges[0], L = go.sol.L; this.c.position.set(p[0] + w.dir[0] * L[0] / 2 + e.dir[0] * 0.05, Math.min(1.6, go.h * 0.55), -(p[1] + w.dir[1] * L[0] / 2 + e.dir[1] * 0.05)); this.c.fov = 74; this.c.updateProjectionMatrix(); this._aim(); }
-    this._dock(); this.render();
+    const fh = docFloors(this.app.doc).find((f) => f.id === this.app.floor)?.h || 3; for (const [, s] of this.app.doc.list('s/')) if (s.floor === this.app.floor) this.g.add(stairMesh(s, fh));
+    for (const [id, it] of this.app.doc.list('e/')) if (it.floor === this.app.floor) this.g.add(furnMesh({ ...it, id })); this.s.add(this.g); this.n = [...looks.values()].reduce((s, l) => s + Object.keys(l.parts).length, 0);
+    const key = rooms.map((r) => r.id).join(); if (key !== this.key) { this.key = key; if (this.inside && !rooms.some((r) => r.id === this.inside)) this.inside = null; this.wantFit = true; } if (this.n && !this.hadPhoto) { this.hadPhoto = true; this.wantFit = true; } if (this.wantFit && !this.inside) { this.wantFit = false; this.fit(); } this._dock(); this.render();
   }
   fit() { const v = this.rooms.flatMap((r) => r.verts); if (!v.length) return; const X = v.map((p) => p[0]), Y = v.map((p) => p[1]), cx = (Math.min(...X) + Math.max(...X)) / 2, cy = (Math.min(...Y) + Math.max(...Y)) / 2, R = Math.max(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y), 3); this.inside = null; this.o.enabled = true; this.c.fov = 50; this.c.updateProjectionMatrix(); this.o.target.set(cx, 0.8, -cy); { // fotoğraflı duvar varsa ona karşıdan bakılır; ev ekrana sığacak kadar uzaklaşılır
       const w = this.g?.children.find((q) => q.userData.n && q.children[0]?.userData.photo)?.userData.n, a = w ? Math.atan2(w.z, w.x) - 0.45 : 0.95, k = R * (this.c.aspect < 0.8 ? 2 : 1.3) + 1.5; this.c.position.set(cx + Math.cos(a) * k * 0.72, 0.8 + k * 0.8, -cy + Math.sin(a) * k * 0.72); } this.o.update(); this.render(); }
@@ -43,7 +44,7 @@ export class View3 {
   }
   _dock() {
     const D = this.dock; if (!this.rooms.length) { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Önce plan ekranında oda çizin'))); return; }
-    D.replaceChildren(h('small', { class: 'dim' }, this.inside ? 'Sürükleyerek etrafa bakın, yere dokunarak yürüyün.' : this.n ? 'Fotoğrafını kapladığınız duvarlar gerçek görüntüsüyle.' : 'Duvarları gerçek görüntüsüyle görmek için fotoğraf çekip "Duvara kapla" deyin.'),
-      h('div', { class: 'chips scroll-x' }, this.inside ? h('button', { onclick: () => { this.fit(); this._dock(); } }, ico('cube'), 'Dışarıdan bak') : null, ...this.rooms.map((r) => h('button', { class: this.inside === r.id ? 'on' : '', onclick: () => this.enter(r) }, ico('walk'), r.name))));
+    D.replaceChildren(h('small', { class: 'dim' }, this.inside ? 'Sürükleyerek etrafa bakın, yere dokunarak yürüyün.' : 'Tek parmakla çevirin, iki parmakla yaklaştırın.'),
+      h('div', { class: 'chips scroll-x' }, this.inside ? h('button', { onclick: () => { this.fit(); this._dock(); } }, ico('cube'), 'Dışarıdan bak') : null, ...this.rooms.map((r) => h('button', { class: this.inside === r.id ? 'on' : '', onclick: () => this.enter(r) }, ico('walk'), r.name))), this.app.canEdit() ? h('div', { class: 'tools flat' }, btn('chair', 'Eşya ekle', () => { this.app.go('plan'); this.app.plan.pickItem(); }), btn('paint', 'Renk ve zemin', () => this.app.plan.lookSheet(this.inside || this.rooms[0].id))) : '');
   }
 }
