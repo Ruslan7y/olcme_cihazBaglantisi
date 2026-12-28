@@ -97,7 +97,7 @@ class Editor {
 
   _dock() {
     const D = this.dock, A = this.app, can = A.canEdit(), l = this.line(); D.className = 'dock';
-    if (this.quad) { this._quadDock(); return; }
+    this.view.el.classList.remove('quad'); if (this.quad) { this._quadDock(); return; }
     if (l && can) {
       D.classList.add('measure'); const val = l.k === 'text' ? h('div', {}, h('b', {}, l.txt)) : h('div', { class: `val ${l.v ? 'measured' : 'estimated'} ${l.s === 'deneme' ? 'sim' : ''}` }, l.v ? `${fmt(l.v, 3)} m` : 'Ölçü bekliyor', h('small', {}, 'Çizginin ucunu sürükleyerek düzeltebilirsiniz'));
       D.replaceChildren(h('div', { class: 'head' }, val, h('button', { class: 'x', 'aria-label': 'Sil', onclick: () => { A.edit((d) => [d.set(`p/${this.id}/l/${l.id}`, null)]); this.sel = null; this.refresh(); } }, ico('del')), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.sel = null; this.refresh(); } }, '✕')),
@@ -114,6 +114,7 @@ class Editor {
     this.quad = old ? old[1].q.map((q) => [...q]) : [[0.12, 0.12], [0.88, 0.12], [0.88, 0.85], [0.12, 0.85]]; this.refresh();
   }
   _quadDock() {
+    this.view.el.classList.add('quad');
     const A = this.app, r = docRoom(A.doc, this.p.room); if (!r) { this.quad = null; this.refresh(); return; } const has = (k) => A.doc.get(`x/${r.id}/${k}`), map = h('canvas', { class: 'minimap' });
     const chip = (k, n) => h('button', { class: this.part === k ? 'on' : '', onclick: () => { this.part = k; this.refresh(); } }, n, has(k) ? ' ✓' : '');
     this.dock.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, this.part === 'floor' ? 'Zemini işaretle' : 'Duvarın dört köşesini işaretle'), h('small', {}, this.part === 'floor' ? 'Ölçüsünü bildiğiniz bir dikdörtgen seçin: bir ya da birkaç karo.' : `Mavi noktaları duvarın köşelerine sürükleyin. ${r.name}`)), map),

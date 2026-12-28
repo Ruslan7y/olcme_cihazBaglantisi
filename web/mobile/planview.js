@@ -42,7 +42,8 @@ export class PlanView {
     cv.addEventListener('pointerdown', (e) => {
       if (C.touches > 1) { this.stroke = null; this.g0 = null; C.redraw(); return; }
       const w = C.toWorld(e.offsetX, e.offsetY); cv.setPointerCapture(e.pointerId);
-      if (this.mode === 'ciz') { this.stroke = [w]; return; }
+      if (A.link?.state === 'pending') { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Onay bekleniyor'), h('span', {}, 'Bilgisayardaki kişi "Telefon bağla" ekranından sizi onaylayınca plan burada açılacak.'))); return; }
+    if (this.mode === 'ciz') { this.stroke = [w]; return; }
       const r = this.room, inside = r && !this.sel.edge && this.app.canEdit() && pointInPolygon(w[0], w[1], r.verts);
       this.g0 = { x: e.offsetX, y: e.offsetY, ox: C.ox, oy: C.oy, w, drag: inside ? r : null, moved: false };
     });
