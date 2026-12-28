@@ -7,6 +7,8 @@ const P = {
   plan: 'M4 4h16v16H4zM4 12h7M11 4v5M11 15v5M15 12h5', undo: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3', fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', bt: 'M7 7l10 10-5 4V3l5 4L7 17', del: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5', prev: 'M14 6l-6 6 6 6', next: 'M10 6l6 6-6 6', door: 'M6 21V3h12v18M3 21h18M14.5 12v1.5', win: 'M4 4h16v16H4zM12 4v16M4 12h16', text: 'M5 6V4h14v2M12 4v16M9 20h6', line: 'M5 19L19 5M3 17l4 4M17 3l4 4', wall: 'M4 7l16-3v16L4 17zM4 12l16-.5M10 6v5.8M15 12v6.5', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2', plus: 'M12 5v14M5 12h14', ok: 'M5 12.5l4.5 4.5L19 7', walk: 'M12 6a2 2 0 100-4 2 2 0 000 4zM12 8l-1 6 3 3 1 5M11 14l-3 7M12 9l4 3M11 10l-3 3', layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5', img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01', edit: 'M4 20h16M6 15l9-9 3 3-9 9H6z', off: 'M3 3l18 18M8.5 8.700A9 9 0 004 11M12 7c3 0 6 1.5 8 4M7.5 14.5a6.5 6.5 0 014-1.900M12 19h.01',
 };
 export function ico(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', P[n]); s.append(p); return s; }
+/** Paneli doldurur; boş parçalar (null) yazıya dönüşmesin diye atlanır. */
+export const fill = (el, ...c) => el.replaceChildren(...c.flat().filter((q) => q !== null && q !== undefined && q !== false && q !== ''));
 export const btn = (icon, label, fn, cls = '') => h('button', { class: `tool ${cls}`, onclick: fn, 'aria-label': label }, ico(icon), h('span', {}, label));
 
 /** Alttan açılan pencere. make(close) içeriği döndürür. Geri tuşu kapatır. */

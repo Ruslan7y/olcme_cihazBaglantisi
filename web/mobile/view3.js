@@ -8,7 +8,7 @@ import { stairMesh } from '../js/house.js';
 import { furnMesh } from '../js/furniture.js';
 import { loadLooks, roomLayer, freeLayer } from '../js/phototex.js';
 import { pointInPolygon } from '../js/geometry.js';
-import { ico, btn } from './kit.js';
+import { ico, btn, fill } from './kit.js';
 
 export class View3 {
   constructor(app) {
@@ -43,8 +43,8 @@ export class View3 {
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', () => { a = null; });
   }
   _dock() {
-    const D = this.dock; if (!this.rooms.length) { D.replaceChildren(h('div', { class: 'hint' }, h('b', {}, 'Önce plan ekranında oda çizin'))); return; }
-    D.replaceChildren(h('small', { class: 'dim' }, this.inside ? 'Sürükleyerek etrafa bakın, yere dokunarak yürüyün.' : 'Tek parmakla çevirin, iki parmakla yaklaştırın.'),
+    const D = this.dock; if (!this.rooms.length) { fill(D, h('div', { class: 'hint' }, h('b', {}, 'Önce plan ekranında oda çizin'))); return; }
+    fill(D, h('small', { class: 'dim' }, this.inside ? 'Sürükleyerek etrafa bakın, yere dokunarak yürüyün.' : 'Tek parmakla çevirin, iki parmakla yaklaştırın.'),
       h('div', { class: 'chips scroll-x' }, this.inside ? h('button', { onclick: () => { this.fit(); this._dock(); } }, ico('cube'), 'Dışarıdan bak') : null, ...this.rooms.map((r) => h('button', { class: this.inside === r.id ? 'on' : '', onclick: () => this.enter(r) }, ico('walk'), r.name))), this.app.canEdit() ? h('div', { class: 'tools flat' }, btn('chair', 'Eşya ekle', () => { this.app.go('plan'); this.app.plan.pickItem(); }), btn('paint', 'Renk ve zemin', () => this.app.plan.lookSheet(this.inside || this.rooms[0].id))) : '');
   }
 }

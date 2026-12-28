@@ -3,7 +3,7 @@ import { h, fmt, toast, loadImage, shrinkImage, readFileAsDataURL, pickFiles, bu
 import { docRooms, docRoom, rid, newRoom, writeMeasure } from '../js/sync/plan.js';
 import { flatten, FLOORS, WALLS } from '../js/phototex.js';
 import { drawMarks, photoLines, tag } from '../js/photomarks.js';
-import { ico, btn, sheet, form, confirm, PhotoCanvas } from './kit.js';
+import { ico, btn, sheet, form, confirm, PhotoCanvas, fill } from './kit.js';
 import { measureInput } from './device.js';
 
 const COLS = ['#ffffff', '#ffd24a', '#7fd1ff', '#ff8a80'];
@@ -100,11 +100,11 @@ class Editor {
     this.view.el.classList.remove('quad'); if (this.quad) { this._quadDock(); return; }
     if (l && can) {
       D.classList.add('measure'); const val = l.k === 'text' ? h('div', {}, h('b', {}, l.txt)) : h('div', { class: `val ${l.v ? 'measured' : 'estimated'} ${l.s === 'deneme' ? 'sim' : ''}` }, l.v ? `${fmt(l.v, 3)} m` : 'Ölçü bekliyor', h('small', {}, 'Çizginin ucunu sürükleyerek düzeltebilirsiniz'));
-      D.replaceChildren(h('div', { class: 'head' }, val, h('button', { class: 'x', 'aria-label': 'Sil', onclick: () => { A.edit((d) => [d.set(`p/${this.id}/l/${l.id}`, null)]); this.sel = null; this.refresh(); } }, ico('del')), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.sel = null; this.refresh(); } }, '✕')),
+      fill(D, h('div', { class: 'head' }, val, h('button', { class: 'x', 'aria-label': 'Sil', onclick: () => { A.edit((d) => [d.set(`p/${this.id}/l/${l.id}`, null)]); this.sel = null; this.refresh(); } }, ico('del')), h('button', { class: 'x', 'aria-label': 'Kapat', onclick: () => { this.sel = null; this.refresh(); } }, '✕')),
         l.k === 'line' ? measureInput(A, () => this.refresh()) : ''); return;
     }
     const T = (t, i, n) => btn(i, n, () => { this.tool = this.tool === t ? null : t; this.refresh(); }, this.tool === t ? 'on' : '');
-    D.replaceChildren(h('small', { class: 'dim' }, this.tool === 'line' ? 'Ölçülecek yerin iki ucu arasında parmağınızı sürükleyin.' : this.tool === 'text' ? 'Not eklemek için fotoğrafa dokunun.' : 'Bir çizgiye dokunun ya da araç seçin.'), can ? h('div', { class: 'tools' }, T('line', 'line', 'Ölçü çizgisi'), T('text', 'text', 'Not'), btn('wall', 'Duvara kapla', () => this._startQuad(), this.lines().some((q) => q.v) ? '' : 'pri'), h('div', { class: 'cols' }, ...COLS.map((c) => h('button', { class: c === this.col ? 'on' : '', style: { background: c }, 'aria-label': 'Renk', onclick: () => { this.col = c; this.refresh(); } })))) : '', can && this.lines().some((q) => q.v) ? h('button', { class: 'pri', onclick: () => this._startBox() }, ico('cube'), 'Bu ölçülerden 3B oda yap') : '');
+    fill(D, h('small', { class: 'dim' }, this.tool === 'line' ? 'Ölçülecek yerin iki ucu arasında parmağınızı sürükleyin.' : this.tool === 'text' ? 'Not eklemek için fotoğrafa dokunun.' : 'Bir çizgiye dokunun ya da araç seçin.'), can ? h('div', { class: 'tools' }, T('line', 'line', 'Ölçü çizgisi'), T('text', 'text', 'Not'), btn('wall', 'Duvara kapla', () => this._startQuad(), this.lines().some((q) => q.v) ? '' : 'pri'), h('div', { class: 'cols' }, ...COLS.map((c) => h('button', { class: c === this.col ? 'on' : '', style: { background: c }, 'aria-label': 'Renk', onclick: () => { this.col = c; this.refresh(); } })))) : '', can && this.lines().some((q) => q.v) ? h('button', { class: 'pri', onclick: () => this._startBox() }, ico('cube'), 'Bu ölçülerden 3B oda yap') : '');
   }
 
   // ------------------------------------------------------------ ölçülerden oda
@@ -132,7 +132,7 @@ class Editor {
     this.view.el.classList.add('quad');
     const A = this.app, r = docRoom(A.doc, this.p.room); if (!r) { this.quad = null; this.refresh(); return; } const has = (k) => A.doc.get(`x/${r.id}/${k}`), map = h('canvas', { class: 'minimap' });
     const chip = (k, n) => h('button', { class: this.part === k ? 'on' : '', onclick: () => { this.part = k; this.refresh(); } }, n, has(k) ? ' ✓' : '');
-    this.dock.replaceChildren(h('div', { class: 'head' }, h('div', {}, h('b', {}, this.part === 'floor' ? 'Zemini işaretle' : 'Duvarın dört köşesini işaretle'), h('small', {}, this.part === 'floor' ? 'Ölçüsünü bildiğiniz bir dikdörtgen seçin: bir ya da birkaç karo.' : `Mavi noktaları duvarın köşelerine sürükleyin. ${r.name}`)), map),
+    fill(this.dock, h('div', { class: 'head' }, h('div', {}, h('b', {}, this.part === 'floor' ? 'Zemini işaretle' : 'Duvarın dört köşesini işaretle'), h('small', {}, this.part === 'floor' ? 'Ölçüsünü bildiğiniz bir dikdörtgen seçin: bir ya da birkaç karo.' : `Mavi noktaları duvarın köşelerine sürükleyin. ${r.name}`)), map),
       h('div', { class: 'chips scroll-x' }, ...r.edges.map((e, i) => chip(e.id, `Duvar ${i + 1} · ${fmt(r.sol.L[i], 2)} m`)), chip('floor', 'Zemin')),
       this.part === 'floor' ? h('button', { onclick: async () => { const v = await form('İşaretlenen alanın gerçek ölçüsü', [{ key: 'w', label: 'En (m)', value: fmt(this.fw, 2), num: true }, { key: 'd', label: 'Boy (m)', value: fmt(this.fd, 2), num: true }]); if (v) { this.fw = v.w; this.fd = v.d; this.refresh(); } } }, `Gerçek ölçüsü: ${fmt(this.fw, 2)} × ${fmt(this.fd, 2)} m`) : '',
       h('div', { class: 'row end' }, has(this.part) ? h('button', { onclick: () => { A.edit((D) => [D.set(`x/${r.id}/${this.part}`, null)]); this.quad = null; this.refresh(); } }, 'Kaldır') : null, h('button', { onclick: () => { this.quad = null; this.refresh(); } }, 'Vazgeç'), h('button', { class: 'pri', onclick: () => this._apply(r) }, '3B eve kapla')));
