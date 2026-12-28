@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -186,6 +187,13 @@ public class MainActivity extends Activity {
                 } catch (IOException e) { /* aşağıda 404 */ }
             }
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+        }
+
+        /** Çizim süreci bellek yüzünden kapanırsa uygulama kapanmaz, ekran yeniden kurulur; ölçüler telefonda kayıtlıdır. */
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            android.util.Log.e("KameraOlcu", "cizim sureci kapandi, cokme: " + d.didCrash());
+            recreate();
+            return true;
         }
 
         // Android 7+ bu imzayı çağırır (derlenen eski kütüphanede tanımlı değil)

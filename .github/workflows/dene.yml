@@ -37,6 +37,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: telefon-goruntuleri, path: goruntu/ }
+      - name: Görüntüleri test-telefon dalına yaz
+        if: always()
+        run: |
+          mkdir -p goruntu && cd goruntu && git init -q -b test-telefon . && git config user.name test && git config user.email test@users.noreply.github.com && git add -A && git commit -qm "test ekran görüntüleri" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-telefon
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -61,6 +66,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows, path: "dist/*.exe\ngoruntu/" }
+      - name: Görüntüyü test-windows dalına yaz
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p goruntu && cd goruntu && git init -q -b test-windows . && git config user.name test && git config user.email test@users.noreply.github.com && git add -A && git commit -qm "test ekran görüntüsü" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-windows
   yayin:
     needs: [hesaplar, telefon, windows]
     runs-on: ubuntu-latest
